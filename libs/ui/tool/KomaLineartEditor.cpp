@@ -169,8 +169,17 @@ bool KomaLineartEditor::adjustWidth(KisShapeLayer *layer, const QPointF &point, 
         if (!affectsLine) {
             continue;
         }
-        it->working = KomaLineartShape::adjustWidth(it->working, point, radius, factor);
-        it.key()->setCenterlineFromDocument(it->working);
+        // A line is painted no wider than its brush at full pressure, so a
+        // wider sample would only grow its outline and render bounds.
+        KomaLineartShape *line = it.key();
+        const qreal scale = qSqrt(qAbs(line->absoluteTransformation().determinant()));
+        const QVector<KomaLineartPoint> adjusted =
+                KomaLineartShape::adjustWidth(it->working, point, radius, factor, line->fullPressureWidth() * scale);
+        if (adjusted == it->working) {
+            continue;
+        }
+        it->working = adjusted;
+        line->setCenterlineFromDocument(it->working);
         changed = true;
     }
     return changed;

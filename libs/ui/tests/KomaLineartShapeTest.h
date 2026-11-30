@@ -18,6 +18,7 @@ private Q_SLOTS:
     void testEraseUpToIntersection();
     void testEraseUpToIntersectionWithoutCrossings();
     void testAdjustWidth();
+    void testAdjustWidthStaysWithinBrush();
     void testConnect();
     void testEditTransformedLine();
     void testNewLineStaysWhereDrawn();

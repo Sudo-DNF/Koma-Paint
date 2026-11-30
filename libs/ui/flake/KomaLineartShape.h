@@ -14,6 +14,8 @@
 #include <QScopedPointer>
 #include <QVector>
 
+#include <limits>
+
 #include <KoPathShape.h>
 #include <KoShapeFactoryBase.h>
 #include <SvgShape.h>
@@ -206,10 +208,11 @@ public:
     /**
      * Scales the width of a (densified) line around @p center: points
      * within @p radius are multiplied by @p factor, fading to no change at
-     * the edge. Widths never go below a hairline.
+     * the edge. Widths never go below a hairline or above @p maximumWidth.
      */
     static QVector<KomaLineartPoint> adjustWidth(const QVector<KomaLineartPoint> &dense,
-                                                 const QPointF &center, qreal radius, qreal factor);
+                                                 const QPointF &center, qreal radius, qreal factor,
+                                                 qreal maximumWidth = std::numeric_limits<qreal>::max());
 
     /**
      * Joins two lines into one: @p first runs into @p second. @p firstAtEnd

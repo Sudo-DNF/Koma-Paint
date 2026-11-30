@@ -1308,7 +1308,8 @@ void KomaLineartShape::restoreState(const QVector<KomaLineartPoint> &centerline,
 }
 
 QVector<KomaLineartPoint> KomaLineartShape::adjustWidth(const QVector<KomaLineartPoint> &dense,
-                                                        const QPointF &center, qreal radius, qreal factor)
+                                                        const QPointF &center, qreal radius, qreal factor,
+                                                        qreal maximumWidth)
 {
     QVector<KomaLineartPoint> result = dense;
     if (radius <= 0) {
@@ -1323,7 +1324,8 @@ QVector<KomaLineartPoint> KomaLineartShape::adjustWidth(const QVector<KomaLinear
         // Smooth falloff: full effect at the centre, none at the edge.
         const qreal t = distance / radius;
         const qreal weight = 1.0 - t * t * (3.0 - 2.0 * t);
-        point.width = qMax(minimumWidth, point.width * (1.0 + (factor - 1.0) * weight));
+        const qreal width = point.width * (1.0 + (factor - 1.0) * weight);
+        point.width = qMax(minimumWidth, qMin(width, qMax(maximumWidth, minimumWidth)));
     }
     return result;
 }
@@ -1436,6 +1438,15 @@ bool KomaLineartShape::loadSvg(const QDomElement &element, SvgLoadingContext &co
         m_brushMd5 = brushMd5;
         if (preset) {
             m_brush = brushSnapshot(preset, Qt::black);
+        }
+        // The brush never paints wider than at full pressure. Adjust Line
+        // Width used to scale widths far past that, which only grew the
+        // outline and render bounds until the line rendered blurred; cap such
+        // samples. Recorded widths stay at or below it and load unchanged.
+        for (KomaLineartPoint &point : points) {
+            if (point.width > m_fullPressureWidth * 1.01) {
+                point.width = m_fullPressureWidth;
+            }
         }
     }
 

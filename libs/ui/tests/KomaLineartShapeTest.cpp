@@ -24,6 +24,7 @@
 
 #include "flake/KomaLineartShape.h"
 #include "flake/kis_shape_layer.h"
+#include "tool/KomaLineartEditor.h"
 #include "tool/KomaLineartPreview.h"
 
 namespace
@@ -101,6 +102,45 @@ void KomaLineartShapeTest::testAdjustWidth()
     const auto thinner = KomaLineartShape::adjustWidth(dense, QPointF(50, 0), 10.0, 0.001);
     QVERIFY(thinner[middle].width > 0.0);
     QVERIFY(thinner[middle].width < 0.1);
+}
+
+void KomaLineartShapeTest::testAdjustWidthStaysWithinBrush()
+{
+    const QVector<KomaLineartPoint> dense = KomaLineartShape::densify(straightLine(), 1.0);
+    const int middle = dense.size() / 2;
+    const auto capped = KomaLineartShape::adjustWidth(dense, QPointF(50, 0), 10.0, 10.0, 3.0);
+    QCOMPARE(capped[middle].width, 3.0);
+    QCOMPARE(capped.first().width, 2.0);
+
+    // Many strong Thicken steps over one place, as a long drag at full
+    // strength makes: widths stop at the brush's full-pressure width, so the
+    // line's outline (and the area it is rendered into) stays the same.
+    TestUtil::MaskParent parent(QRect(0, 0, 512, 512));
+    parent.image->setResolution(1, 1);
+    KisShapeLayerSP layer = new KisShapeLayer(nullptr, parent.image, "lineart", 255);
+    parent.image->addNode(layer);
+    KisPaintOpPresetSP preset(new KisPaintOpPreset(TestUtil::fetchDataFileLazy("autobrush_300px.kpp")));
+    QVERIFY(preset->load(KisGlobalResourcesInterface::instance()));
+    auto *line = new KomaLineartShape;
+    line->setCenterlineInDocument({{QPointF(30, 100), 4}, {QPointF(130, 100), 12}, {QPointF(230, 100), 4}});
+    line->setBrush(KomaLineartShape::brushSnapshot(preset, Qt::black), 12);
+    layer->addShape(line);
+
+    KomaLineartEditor editor;
+    QVERIFY(editor.adjustWidth(layer.data(), QPointF(130, 100), 40, 1.12));
+    for (int step = 0; step < 300; ++step) {
+        editor.adjustWidth(layer.data(), QPointF(130, 100), 40, 1.12);
+    }
+    const QVector<KomaLineartPoint> points = line->centerlineInDocument();
+    for (const KomaLineartPoint &point : points) {
+        QVERIFY2(point.width <= 12.0 + 1e-9, qPrintable(QString::number(point.width)));
+    }
+    // The outline's smoothed edges bulge slightly past the widest sample.
+    QVERIFY2(line->absoluteOutlineRect().height() < 12.0 * 1.1,
+             qPrintable(QString::number(line->absoluteOutlineRect().height())));
+    // Once every sample under the brush is at the cap, a step changes nothing.
+    QVERIFY(!editor.adjustWidth(layer.data(), QPointF(130, 100), 40, 1.12));
+    editor.clear();
 }
 
 void KomaLineartShapeTest::testConnect()
