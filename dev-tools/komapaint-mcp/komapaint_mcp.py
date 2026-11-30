@@ -42,6 +42,9 @@ class ToolError(Exception):
     pass
 
 
+# Tools that load, write or render whole documents.
+SLOW_TOOLS = {"doc_open", "doc_save", "doc_export", "render_document"}
+
 # -- bridge connection -------------------------------------------------------
 
 class Bridge:
@@ -53,56 +56,85 @@ class Bridge:
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
         self.endpoint = None
+        # Kept after a timeout resets the connection, so the next call can
+        # connect again; cleared by close().
+        self._credentials = None
 
     @property
     def connected(self):
-        return self._socket is not None
+        return self._socket is not None or self._credentials is not None
 
     def connect(self, host, port, token, timeout=5.0):
         self.close()
-        connection = socket.create_connection((host, port), timeout=timeout)
-        self._socket = connection
-        self._reader = connection.makefile("rb")
+        self._credentials = (host, port, token)
         try:
-            self.endpoint = {"host": host, "port": port}
-            return self.call("auth", {"token": token}, timeout=timeout)
+            return self._open(timeout)
         except Exception:
             self.close()
             raise
 
+    def _open(self, timeout):
+        host, port, token = self._credentials
+        connection = socket.create_connection((host, port), timeout=timeout)
+        self._socket = connection
+        self._reader = connection.makefile("rb")
+        self.endpoint = {"host": host, "port": port}
+        return self._call("auth", {"token": token}, timeout)
+
     def close(self):
+        self._drop_socket()
+        self._credentials = None
+        self.endpoint = None
+
+    def _drop_socket(self):
         if self._reader is not None:
             self._reader.close()
         if self._socket is not None:
             self._socket.close()
         self._socket = self._reader = None
-        self.endpoint = None
 
     def call(self, method, params=None, timeout=60.0):
-        if self._socket is None:
+        if self._credentials is None:
             raise ToolError("not connected to Koma Paint; call app_launch or app_attach first")
         with self._lock:
-            request_id = next(self._ids)
-            line = json.dumps({"id": request_id, "method": method, "params": params or {}}) + "\n"
-            try:
-                self._socket.settimeout(timeout)
-                self._socket.sendall(line.encode("utf-8"))
-                while True:
-                    raw = self._reader.readline()
-                    if not raw:
-                        self.close()
-                        raise ToolError("Koma Paint closed the bridge connection (did it crash? see app_logs)")
-                    reply = json.loads(raw)
-                    if reply.get("id") == request_id:
-                        break
-            except socket.timeout:
-                # A late reply would desynchronize the stream, so start over on the next call.
-                self.close()
-                raise ToolError("Koma Paint did not answer '%s' within %.0f s; the connection was reset. "
-                                "A modal dialog or a long operation may be blocking the GUI thread." % (method, timeout))
-            except OSError as error:
-                self.close()
-                raise ToolError("bridge connection failed: %s" % error)
+            if self._socket is None:
+                # The last call timed out: connect again. Koma Paint answers
+                # once whatever kept it busy has finished.
+                try:
+                    self._open(timeout=10.0)
+                except ToolError as error:
+                    self._drop_socket()
+                    raise ToolError("could not reconnect to Koma Paint after the last call timed out "
+                                    "(it may still be busy; see app_logs): %s" % error)
+                except OSError as error:
+                    self.close()
+                    raise ToolError("could not reconnect to Koma Paint: %s" % error)
+            return self._call(method, params, timeout)
+
+    def _call(self, method, params, timeout):
+        request_id = next(self._ids)
+        line = json.dumps({"id": request_id, "method": method, "params": params or {}}) + "\n"
+        try:
+            self._socket.settimeout(timeout)
+            self._socket.sendall(line.encode("utf-8"))
+            while True:
+                raw = self._reader.readline()
+                if not raw:
+                    self.close()
+                    raise ToolError("Koma Paint closed the bridge connection (did it crash? see app_logs)")
+                reply = json.loads(raw)
+                if reply.get("id") == request_id:
+                    break
+        except socket.timeout:
+            # A late reply would desynchronize the stream, so drop this
+            # connection; the next call connects again.
+            self._drop_socket()
+            raise ToolError("Koma Paint did not answer '%s' within %.0f s; the connection was reset and the "
+                            "next call reconnects. A modal dialog or a long operation may be blocking the GUI "
+                            "thread." % (method, timeout))
+        except OSError as error:
+            self.close()
+            raise ToolError("bridge connection failed: %s" % error)
         if "error" in reply:
             error = reply["error"]
             message = error.get("message", "unknown error")
@@ -548,7 +580,10 @@ class Server:
         if method is None:
             return getattr(self, "tool_" + name)(arguments)
         timeout = 60.0
-        if name == "wait":
+        if name in SLOW_TOOLS:
+            # Opening, saving or rendering a large document can take minutes.
+            timeout = 600.0
+        elif name == "wait":
             timeout += arguments.get("ms", 0) / 1000.0
         elif name == "canvas_drag":
             # Points are interpolated inside Koma Paint, so allow for long drags.

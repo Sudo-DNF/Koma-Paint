@@ -26,6 +26,7 @@ from krita import Krita
 from PyQt6.QtCore import QObject, QStandardPaths, QTimer
 from PyQt6.QtNetwork import QHostAddress, QTcpServer, QTcpSocket
 from PyQt6.QtWidgets import QApplication
+from PyQt6 import sip
 
 from . import ui  # noqa: F401  (registers the ui.*, dockers.* and canvas.* commands)
 from .commands import CommandError, Deferred, Session
@@ -48,11 +49,30 @@ class _Connection(QObject):
         self.socket = socket
         self.buffer = bytearray()
         self.authenticated = False
+        self.closed = False
+        # Nesting depth of _on_ready_read: a request can spin a nested event
+        # loop (opening a large file, a modal dialog), and the connection
+        # must not be deleted while one of its handlers is still running.
+        self._reading = 0
+        self._delete_when_done = False
         socket.setParent(self)
         socket.readyRead.connect(self._on_ready_read)
         socket.disconnected.connect(self._on_disconnected)
 
     def _on_ready_read(self):
+        # Called from Qt: an exception here would end up in Krita's
+        # exception dialog, so it is logged instead.
+        self._reading += 1
+        try:
+            self._read_requests()
+        except Exception:
+            print("koma_mcp: request failed:\n" + traceback.format_exc(), end="", flush=True)
+        finally:
+            self._reading -= 1
+            if self._reading == 0 and self._delete_when_done:
+                self.deleteLater()
+
+    def _read_requests(self):
         self.buffer += bytes(self.socket.readAll())
         if len(self.buffer) > MAX_LINE_BYTES and b"\n" not in self.buffer:
             self.socket.abort()
@@ -67,9 +87,22 @@ class _Connection(QObject):
                 self.server.enqueue(self, line)
 
     def _on_disconnected(self):
+        self.closed = True
         self.server.drop_connection(self)
 
+    def dispose(self):
+        """Deletes the connection, once none of its handlers is running."""
+        if self._reading:
+            self._delete_when_done = True
+        else:
+            self.deleteLater()
+
     def send(self, message):
+        # A long request (opening a large file, for one) can outlast the
+        # client's timeout: the client then disconnects and the socket may be
+        # deleted before the reply is ready. The reply is dropped.
+        if self.closed or sip.isdeleted(self) or sip.isdeleted(self.socket):
+            return
         if self.socket.state() != QTcpSocket.SocketState.ConnectedState:
             return
         payload = json.dumps(message, ensure_ascii=False, default=str).encode("utf-8") + b"\n"
@@ -134,7 +167,7 @@ class BridgeServer(QObject):
         if connection in self._connections:
             self._connections.remove(connection)
         self._queue = [item for item in self._queue if item[0] is not connection]
-        connection.deleteLater()
+        connection.dispose()
 
     # -- request processing --------------------------------------------
 

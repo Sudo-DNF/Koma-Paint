@@ -145,6 +145,55 @@ class ProtocolTest(unittest.TestCase):
         self.assertFalse(status["connected"])
 
 
+class BridgeReconnectTest(unittest.TestCase):
+    """A call that times out resets the connection; the next call connects again."""
+
+    def test_reconnects_after_a_timeout(self):
+        import importlib.util
+        import socket
+        import threading
+
+        spec = importlib.util.spec_from_file_location("komapaint_mcp", SERVER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        connections = []
+
+        def serve():
+            # A stand-in for the plugin: it authenticates, never answers
+            # "slow", and answers anything else with its connection number.
+            while True:
+                try:
+                    connection, _ = listener.accept()
+                except OSError:
+                    return
+                connections.append(connection)
+                number = len(connections)
+                reader = connection.makefile("rb")
+                for raw in reader:
+                    request = json.loads(raw)
+                    if request["method"] == "slow":
+                        continue
+                    result = {"connection": number}
+                    connection.sendall((json.dumps({"id": request["id"], "result": result}) + "\n").encode())
+
+        threading.Thread(target=serve, daemon=True).start()
+        bridge = module.Bridge()
+        self.addCleanup(bridge.close)
+        self.assertEqual(bridge.connect("127.0.0.1", listener.getsockname()[1], "token"), {"connection": 1})
+        with self.assertRaises(module.ToolError) as raised:
+            bridge.call("slow", timeout=0.5)
+        self.assertIn("next call reconnects", str(raised.exception))
+        self.assertTrue(bridge.connected)
+        self.assertEqual(bridge.call("state"), {"connection": 2})
+        bridge.close()
+        self.assertFalse(bridge.connected)
+        with self.assertRaises(module.ToolError):
+            bridge.call("state")
+
+
 @unittest.skipUnless(os.environ.get("KOMA_MCP_INTEGRATION") == "1",
                      "set KOMA_MCP_INTEGRATION=1 to launch Koma Paint")
 class EndToEndTest(unittest.TestCase):
