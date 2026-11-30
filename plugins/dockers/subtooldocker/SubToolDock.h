@@ -52,6 +52,8 @@ private Q_SLOTS:
     void slotTagsChanged();
     void slotTabChanged(int index);
     void slotItemActivated(const QModelIndex &index);
+    void slotCurrentGroupChanged(const QString &tagUrl);
+    void slotTabContextMenu(const QPoint &pos);
 
 private:
     enum class Mode {

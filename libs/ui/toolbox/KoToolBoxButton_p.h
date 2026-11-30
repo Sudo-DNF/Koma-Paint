@@ -16,6 +16,8 @@ class KoToolBoxButton : public QToolButton
     Q_OBJECT
 public:
     explicit KoToolBoxButton(KoToolAction *toolAction, QWidget * parent);
+    /// A button that is not tied to a tool, such as a pinned sub tool group.
+    explicit KoToolBoxButton(QWidget *parent);
     void attachAction(QAction *action);
     void setHighlightColor();
 
@@ -24,7 +26,7 @@ private:
 private Q_SLOTS:
     void slotUpdateActionData();
 private:
-    KoToolAction *m_toolAction;
+    KoToolAction *m_toolAction {nullptr};
 };
 
 #endif // _KO_TOOLBOXBUTTON_H_

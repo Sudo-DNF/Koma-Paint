@@ -173,6 +173,7 @@ set(kritaui_LIB_SRCS
     KisUiFont.cpp
     KomaPaintStyle.cpp
     KomaPaintToolGroups.cpp
+    KomaSubToolGroupPins.cpp
     flake/KomaLineartShape.cpp
     tool/KomaLineartEditor.cpp
     tool/KomaLineartPreview.cpp

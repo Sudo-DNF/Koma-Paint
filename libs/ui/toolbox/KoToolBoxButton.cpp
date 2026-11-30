@@ -32,6 +32,13 @@ KoToolBoxButton::KoToolBoxButton(KoToolAction *toolAction, QWidget *parent)
     connect(this, SIGNAL(clicked(bool)), m_toolAction, SLOT(trigger()));
 }
 
+KoToolBoxButton::KoToolBoxButton(QWidget *parent)
+    : QToolButton(parent)
+{
+    setCheckable(true);
+    setAutoRaise(true);
+}
+
 void KoToolBoxButton::attachAction(QAction *action)
 {
     if (!action) {
@@ -59,6 +66,9 @@ void KoToolBoxButton::setHighlightColor()
 void KoToolBoxButton::setDataFromToolAction(QAction *action)
 {
     if (!action) {
+        if (!m_toolAction) {
+            return;
+        }
         warnUI << "No tool action available, using fallback!";
         setToolTip(m_toolAction->toolTip());
         return;

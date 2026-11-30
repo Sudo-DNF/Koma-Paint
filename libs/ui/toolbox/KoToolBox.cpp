@@ -32,10 +32,20 @@
 #include <KisPortingUtils.h>
 
 #include <kactioncollection.h>
+#include <kis_icon_utils.h>
 #include <KisViewManager.h>
 #include <KoCanvasController.h>
 #include <KoShapeLayer.h>
 #include <KomaPaintToolGroups.h>
+#include <KomaSubToolGroupPins.h>
+#include <KisResourceModel.h>
+#include <KisResourceTypes.h>
+#include <KisTagFilterResourceProxyModel.h>
+#include <KisTagModel.h>
+#include <kis_paintop_box.h>
+#include <QImage>
+#include <QPixmap>
+#include <QPointer>
 #include <QSet>
 
 #define BUTTON_MARGIN 10
@@ -84,6 +94,14 @@ public:
     QHash<QString, QString> groupRepresentatives;
     QHash<QString, KoToolBoxButton*> groupButtons;
     QHash<QString, QString> lastToolInGroup;
+
+    /// Brush sub tool groups (preset tags) pinned to the strip, in order,
+    /// placed straight after the Brush button.
+    QPointer<KisViewManager> viewManager;
+    QList<KoToolBoxButton*> pinnedButtons;
+    QHash<KoToolBoxButton*, QString> pinnedTagUrls;
+    KisTagModel *tagModel {nullptr};
+    KisTagFilterResourceProxyModel *presetModel {nullptr};
 };
 
 void KoToolBox::Private::addSection(Section *section, const QString &name)
@@ -134,6 +152,7 @@ void KoToolBox::applyIconSize()
 void KoToolBox::setViewManager(KisViewManager *viewManager)
 {
     d->toolManager = viewManager->toolManager();
+    d->viewManager = viewManager;
 
     // Each group is represented by its first installed tool.
     QSet<QString> installed;
@@ -167,6 +186,19 @@ void KoToolBox::setViewManager(KisViewManager *viewManager)
             this, SLOT(toolAdded(KoToolAction*,KoCanvasController*)));
 
     setButtonsVisible(QList<QString>());
+
+    d->tagModel = new KisTagModel(ResourceType::PaintOpPresets, this);
+    d->presetModel = new KisTagFilterResourceProxyModel(ResourceType::PaintOpPresets, this);
+    connect(d->tagModel, &QAbstractItemModel::modelReset, this, &KoToolBox::rebuildPinnedGroupButtons);
+    connect(d->tagModel, &QAbstractItemModel::rowsInserted, this, &KoToolBox::rebuildPinnedGroupButtons);
+    connect(d->tagModel, &QAbstractItemModel::rowsRemoved, this, &KoToolBox::rebuildPinnedGroupButtons);
+    connect(d->tagModel, &QAbstractItemModel::dataChanged, this, &KoToolBox::rebuildPinnedGroupButtons);
+
+    KomaSubToolGroupPins *pins = KomaSubToolGroupPins::instance();
+    connect(pins, &KomaSubToolGroupPins::pinnedGroupsChanged, this, &KoToolBox::rebuildPinnedGroupButtons);
+    connect(pins, &KomaSubToolGroupPins::currentGroupChanged, this, &KoToolBox::updateCheckedButton);
+    connect(pins, &KomaSubToolGroupPins::lastPresetChanged, this, &KoToolBox::updatePinnedGroupIcon);
+    rebuildPinnedGroupButtons();
 
     KisKActionCollection *actionCollection = viewManager->actionCollection();
     Q_FOREACH(KoToolAction *toolAction, d->toolManager->toolActionList()) {
@@ -246,24 +278,208 @@ void KoToolBox::setActiveTool(KoCanvasController *canvas)
     // verify the canvas comes from the same window
     KIS_SAFE_ASSERT_RECOVER_NOOP(canvas->toolManager() == d->toolManager);
 
-    QString id = d->toolManager->activeToolId();
-    KoToolBoxButton *button = d->buttonsByToolId.value(id);
+    const QString id = d->toolManager->activeToolId();
     if (const KomaPaintToolGroups::ToolGroup *group = KomaPaintToolGroups::toolboxGroupForTool(id)) {
         d->lastToolInGroup.insert(group->id, id);
+    }
+    updateCheckedButton();
+}
+
+void KoToolBox::updateCheckedButton()
+{
+    if (!d->toolManager) {
+        return;
+    }
+
+    const QString id = d->toolManager->activeToolId();
+    KoToolBoxButton *button = d->buttonsByToolId.value(id);
+    if (const KomaPaintToolGroups::ToolGroup *group = KomaPaintToolGroups::toolboxGroupForTool(id)) {
         if (!button) {
             button = d->groupButtons.value(group->id);
         }
     }
+    // A brush tool showing a pinned sub tool group lights that group's button.
+    if (KomaPaintToolGroups::isBrushTool(id)) {
+        const QString current = KomaSubToolGroupPins::instance()->currentGroup();
+        for (KoToolBoxButton *pinned : std::as_const(d->pinnedButtons)) {
+            if (d->pinnedTagUrls.value(pinned) == current) {
+                button = pinned;
+                break;
+            }
+        }
+    }
+
     if (button) {
         button->setChecked(true);
         button->setHighlightColor();
-        if (d->selectedButton) {
+        if (d->selectedButton && d->selectedButton != button) {
             d->selectedButton->setHighlightColor();
         }
         d->selectedButton = button;
     }
     else {
-        warnWidgets << "KoToolBox::setActiveTool(" << id << "): no such button found";
+        warnWidgets << "KoToolBox::updateCheckedButton(" << id << "): no such button found";
+    }
+}
+
+QModelIndex KoToolBox::presetIndexForGroup(const KisTagSP &tag, const QString &presetName) const
+{
+    d->presetModel->setTagFilter(tag);
+    if (d->presetModel->rowCount() == 0) {
+        return QModelIndex();
+    }
+    if (!presetName.isEmpty()) {
+        for (int row = 0; row < d->presetModel->rowCount(); ++row) {
+            const QModelIndex index = d->presetModel->index(row, 0);
+            if (index.data(Qt::UserRole + KisAbstractResourceModel::Name).toString() == presetName) {
+                return index;
+            }
+        }
+    }
+    return d->presetModel->index(0, 0);
+}
+
+QIcon KoToolBox::pinnedGroupIcon(const KisTagSP &tag) const
+{
+    // Preset tags carry no icon of their own: show the group's last used
+    // brush, or its first one.
+    const QModelIndex index = presetIndexForGroup(tag, KomaSubToolGroupPins::instance()->lastPreset(tag->url()));
+    const QImage thumbnail = index.data(Qt::UserRole + KisAbstractResourceModel::Thumbnail).value<QImage>();
+    if (thumbnail.isNull()) {
+        return KisIconUtils::loadIcon(QStringLiteral("krita_tool_freehand"));
+    }
+    return QIcon(QPixmap::fromImage(thumbnail));
+}
+
+void KoToolBox::rebuildPinnedGroupButtons()
+{
+    if (!d->tagModel) {
+        return;
+    }
+
+    for (KoToolBoxButton *button : std::as_const(d->pinnedButtons)) {
+        if (Section *section = dynamic_cast<Section*>(button->parentWidget())) {
+            section->removeButton(button);
+        }
+        d->buttons.removeAll(button);
+        d->buttonGroup->removeButton(button);
+        d->visibilityCodes.remove(button);
+        if (d->selectedButton == button) {
+            d->selectedButton = nullptr;
+        }
+        button->hide();
+        // The button may be the sender of the change (its own context menu).
+        button->deleteLater();
+    }
+    d->pinnedButtons.clear();
+    d->pinnedTagUrls.clear();
+
+    KoToolBoxButton *anchor = d->groupButtons.value(KomaPaintToolGroups::brushGroup().id);
+    Section *section = anchor ? dynamic_cast<Section*>(anchor->parentWidget()) : nullptr;
+    if (!section) {
+        return;
+    }
+
+    for (const QString &url : KomaSubToolGroupPins::instance()->pinnedGroups()) {
+        const KisTagSP tag = d->tagModel->tagForUrl(url);
+        if (!tag || !tag->active()) {
+            continue;
+        }
+
+        KoToolBoxButton *button = new KoToolBoxButton(section);
+        button->setObjectName(QStringLiteral("KomaPinnedSubToolGroup/") + url);
+        button->setIcon(pinnedGroupIcon(tag));
+        button->setIconSize(QSize(d->iconSize, d->iconSize));
+        button->setToolTip(i18nc("@info:tooltip pinned sub tool group", "%1 (Sub Tool group)", tag->name()));
+        button->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(button, &QToolButton::clicked, this, [this, url]() {
+            activatePinnedGroup(url);
+        });
+        connect(button, &QWidget::customContextMenuRequested, this, [this, button, url](const QPoint &pos) {
+            showPinnedGroupMenu(url, button->mapToGlobal(pos));
+        });
+
+        section->insertButtonAfter(d->pinnedButtons.isEmpty() ? anchor : d->pinnedButtons.last(), button);
+        d->buttons << button;
+        d->buttonGroup->addButton(button);
+        d->visibilityCodes.insert(button, d->visibilityCodes.value(anchor));
+        d->pinnedButtons << button;
+        d->pinnedTagUrls.insert(button, url);
+        button->setVisible(!anchor->isHidden());
+        button->setEnabled(!anchor->testAttribute(Qt::WA_ForceDisabled));
+    }
+
+    layout()->invalidate();
+    updateGeometry();
+    update();
+    updateCheckedButton();
+}
+
+void KoToolBox::updatePinnedGroupIcon(const QString &tagUrl)
+{
+    for (KoToolBoxButton *button : std::as_const(d->pinnedButtons)) {
+        if (d->pinnedTagUrls.value(button) != tagUrl) {
+            continue;
+        }
+        if (const KisTagSP tag = d->tagModel->tagForUrl(tagUrl)) {
+            button->setIcon(pinnedGroupIcon(tag));
+        }
+    }
+}
+
+void KoToolBox::activatePinnedGroup(const QString &tagUrl)
+{
+    if (!d->toolManager || !d->viewManager || !d->tagModel) {
+        return;
+    }
+    const KisTagSP tag = d->tagModel->tagForUrl(tagUrl);
+    if (!tag) {
+        return;
+    }
+
+    KomaSubToolGroupPins *pins = KomaSubToolGroupPins::instance();
+    // Read first: showing the tab may record the current brush for the group.
+    const QString lastPreset = pins->lastPreset(tagUrl);
+    pins->setCurrentGroup(tagUrl);
+
+    // Like the other tool group buttons: return to the last used brush tool.
+    const QString brushGroupId = KomaPaintToolGroups::brushGroup().id;
+    if (!KomaPaintToolGroups::isBrushTool(d->toolManager->activeToolId())) {
+        const QString tool = d->lastToolInGroup.value(brushGroupId, d->groupRepresentatives.value(brushGroupId));
+        if (!tool.isEmpty()) {
+            d->toolManager->switchToolRequested(tool);
+        }
+    }
+
+    const QModelIndex index = presetIndexForGroup(tag, lastPreset);
+    const KoResourceSP preset = index.isValid() ? d->presetModel->resourceForIndex(index) : KoResourceSP();
+    if (preset && d->viewManager->paintOpBox()) {
+        d->viewManager->paintOpBox()->resourceSelected(preset);
+    }
+    updateCheckedButton();
+}
+
+void KoToolBox::showPinnedGroupMenu(const QString &tagUrl, const QPoint &globalPos)
+{
+    KomaSubToolGroupPins *pins = KomaSubToolGroupPins::instance();
+    const QStringList pinned = pins->pinnedGroups();
+    const int index = pinned.indexOf(tagUrl);
+
+    QMenu menu(this);
+    QAction *moveUp = menu.addAction(KisIconUtils::loadIcon(QStringLiteral("arrow-up")), i18nc("@action:inmenu", "Move Up"));
+    moveUp->setEnabled(index > 0);
+    QAction *moveDown = menu.addAction(KisIconUtils::loadIcon(QStringLiteral("arrow-down")), i18nc("@action:inmenu", "Move Down"));
+    moveDown->setEnabled(index >= 0 && index < pinned.size() - 1);
+    menu.addSeparator();
+    QAction *remove = menu.addAction(KisIconUtils::loadIcon(QStringLiteral("edit-delete")), i18nc("@action:inmenu", "Remove from Tool Strip"));
+
+    QAction *chosen = menu.exec(globalPos);
+    if (chosen == moveUp) {
+        pins->movePinned(tagUrl, -1);
+    } else if (chosen == moveDown) {
+        pins->movePinned(tagUrl, 1);
+    } else if (chosen == remove) {
+        pins->setPinned(tagUrl, false);
     }
 }
 

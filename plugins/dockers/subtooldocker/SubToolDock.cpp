@@ -7,6 +7,7 @@
 
 #include <QLabel>
 #include <QListView>
+#include <QMenu>
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTabBar>
@@ -24,18 +25,13 @@
 #include <KisViewManager.h>
 #include <KomaPaintTokens.h>
 #include <brushengine/kis_paintop_preset.h>
-#include <kis_config.h>
 #include <kis_icon_utils.h>
 #include <kis_paintop_box.h>
 #include <kis_favorite_resource_manager.h>
 
 #include "SubToolDelegate.h"
 #include <KomaPaintToolGroups.h>
-
-namespace
-{
-const QString lastPresetTagKey = QStringLiteral("SubToolDocker/LastPresetTag");
-}
+#include <KomaSubToolGroupPins.h>
 
 SubToolDock::SubToolDock()
     : QDockWidget(i18nc("@title:window docker", "Sub Tool"))
@@ -52,6 +48,7 @@ SubToolDock::SubToolDock()
     m_tabs->setElideMode(Qt::ElideNone);
     m_tabs->setDrawBase(true);
     m_tabs->setFont(KisUiFont::dockFont());
+    m_tabs->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tabs);
 
     m_stack = new QStackedWidget(page);
@@ -90,6 +87,9 @@ SubToolDock::SubToolDock()
     connect(m_tabs, &QTabBar::currentChanged, this, &SubToolDock::slotTabChanged);
     connect(m_list, &QListView::clicked, this, &SubToolDock::slotItemActivated);
     connect(m_list, &QListView::activated, this, &SubToolDock::slotItemActivated);
+    connect(m_tabs, &QWidget::customContextMenuRequested, this, &SubToolDock::slotTabContextMenu);
+    connect(KomaSubToolGroupPins::instance(), &KomaSubToolGroupPins::currentGroupChanged,
+            this, &SubToolDock::slotCurrentGroupChanged);
 
     slotToolChanged();
 }
@@ -230,7 +230,7 @@ void SubToolDock::rebuildPresetTabs()
         tags.append(allTag);
     }
 
-    const QString remembered = KisConfig(true).readEntry<QString>(lastPresetTagKey, QString());
+    const QString remembered = KomaSubToolGroupPins::instance()->currentGroup();
 
     m_rebuildingTabs = true;
     while (m_tabs->count() > 0) {
@@ -314,7 +314,7 @@ void SubToolDock::slotTabChanged(int index)
 
     const KisTagSP tag = m_tabTags[index];
     m_presetModel->setTagFilter(tag);
-    KisConfig(false).writeEntry(lastPresetTagKey, tag->url());
+    KomaSubToolGroupPins::instance()->setCurrentGroup(tag->url());
 
     // The pop-up palette's brush ring shows the same sub tool group.
     if (m_canvas && m_canvas->viewManager() && m_canvas->viewManager()->paintOpBox()) {
@@ -364,6 +364,11 @@ void SubToolDock::selectCurrentPreset()
     if (current.isValid()) {
         m_list->selectionModel()->setCurrentIndex(current, QItemSelectionModel::ClearAndSelect);
         m_list->scrollTo(current);
+        // Pinned tool strip buttons return to the group's last used brush.
+        const int tab = m_tabs->currentIndex();
+        if (tab >= 0 && tab < m_tabTags.size()) {
+            KomaSubToolGroupPins::instance()->setLastPreset(m_tabTags[tab]->url(), name);
+        }
     } else {
         m_list->clearSelection();
     }
@@ -401,5 +406,46 @@ void SubToolDock::slotItemActivated(const QModelIndex &index)
         if (resource && resource->name() != currentPresetName()) {
             m_canvas->viewManager()->paintOpBox()->resourceSelected(resource);
         }
+    }
+}
+
+void SubToolDock::slotCurrentGroupChanged(const QString &tagUrl)
+{
+    if (m_mode != Mode::Presets) {
+        return;
+    }
+    for (int i = 0; i < m_tabTags.size(); ++i) {
+        if (m_tabTags[i]->url() == tagUrl) {
+            if (i != m_tabs->currentIndex()) {
+                m_tabs->setCurrentIndex(i);
+            }
+            return;
+        }
+    }
+}
+
+void SubToolDock::slotTabContextMenu(const QPoint &pos)
+{
+    if (m_mode != Mode::Presets) {
+        return;
+    }
+    const int index = m_tabs->tabAt(pos);
+    if (index < 0 || index >= m_tabTags.size()) {
+        return;
+    }
+
+    const QString url = m_tabTags[index]->url();
+    KomaSubToolGroupPins *pins = KomaSubToolGroupPins::instance();
+    const bool pinned = pins->isPinned(url);
+
+    QMenu menu(this);
+    QAction *toggle = pinned
+            ? menu.addAction(KisIconUtils::loadIcon(QStringLiteral("edit-delete")),
+                             i18nc("@action:inmenu", "Remove from Tool Strip"))
+            : menu.addAction(KisIconUtils::loadIcon(QStringLiteral("list-add")),
+                             i18nc("@action:inmenu", "Add to Tool Strip"));
+    toggle->setObjectName(QStringLiteral("subToolGroupPinToggle"));
+    if (menu.exec(m_tabs->mapToGlobal(pos)) == toggle) {
+        pins->setPinned(url, !pinned);
     }
 }

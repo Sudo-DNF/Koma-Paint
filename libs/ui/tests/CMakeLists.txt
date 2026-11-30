@@ -25,6 +25,7 @@ kis_add_tests(
     KisInputProfileManagerTest.cpp
     KomaLineartShapeTest.cpp
     KomaStudioHomeStoreTest.cpp
+    KomaSubToolGroupPinsTest.cpp
     KomaLineartBenchmark.cpp
 
     LINK_LIBRARIES kritaui kritalibkis kritatestsdk

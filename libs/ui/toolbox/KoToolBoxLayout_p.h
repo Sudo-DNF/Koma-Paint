@@ -49,6 +49,32 @@ public:
         m_items.insert(index-1, new QWidgetItem(button));
     }
 
+    /// Places @p button straight after @p anchor, outside the priority order.
+    void insertButtonAfter(QAbstractButton *anchor, QAbstractButton *button)
+    {
+        addChildWidget(button);
+        int index = m_items.size();
+        for (int i = 0; i < m_items.size(); ++i) {
+            if (m_items[i]->widget() == anchor) {
+                index = i + 1;
+                break;
+            }
+        }
+        m_items.insert(index, new QWidgetItem(button));
+    }
+
+    void removeButton(QAbstractButton *button)
+    {
+        m_priorities.remove(button);
+        for (int i = 0; i < m_items.size(); ++i) {
+            if (m_items[i]->widget() == button) {
+                delete m_items.takeAt(i);
+                break;
+            }
+        }
+        invalidate();
+    }
+
     QSize sizeHint() const override
     {
         // This is implemented just to not freak out GammaRay, in practice
@@ -191,6 +217,16 @@ public:
     void addButton(QAbstractButton *button, int priority)
     {
         m_layout->addButton(button, priority);
+    }
+
+    void insertButtonAfter(QAbstractButton *anchor, QAbstractButton *button)
+    {
+        m_layout->insertButtonAfter(anchor, button);
+    }
+
+    void removeButton(QAbstractButton *button)
+    {
+        m_layout->removeButton(button);
     }
 
     void setName(const QString &name)

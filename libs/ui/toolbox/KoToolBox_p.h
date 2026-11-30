@@ -16,6 +16,10 @@
 #include <QList>
 
 #include <KoToolManager.h>
+#include <KisTag.h>
+
+#include <QIcon>
+#include <QModelIndex>
 
 class KisViewManager;
 class KoCanvasController;
@@ -52,6 +56,10 @@ public Q_SLOTS:
      * @param canvas the currently active canvas.
      */
     void setActiveTool(KoCanvasController *canvas);
+
+    /// Checks the button of the active tool, or of the pinned sub tool
+    /// group the Sub Tool panel shows while a brush tool is active.
+    void updateCheckedButton();
 
     /**
      * Show only the dynamic buttons that have a code from parameter codes.
@@ -93,12 +101,24 @@ private Q_SLOTS:
     /// set the icon size for all the buttons
     void slotContextIconSize();
 
+    /// Recreates the buttons of the sub tool groups pinned to the strip.
+    void rebuildPinnedGroupButtons();
+    void updatePinnedGroupIcon(const QString &tagUrl);
+
 protected:
     void paintEvent(QPaintEvent *event) override;
     void changeEvent(QEvent *event) override;
 
 private:
     void setupIconSizeMenu(QMenu *menu);
+
+    /// Shows the pinned group's tab in the Sub Tool panel and selects its
+    /// last used brush preset, with a brush tool active.
+    void activatePinnedGroup(const QString &tagUrl);
+    void showPinnedGroupMenu(const QString &tagUrl, const QPoint &globalPos);
+    /// The row of @p presetName in @p tag, or the tag's first preset.
+    QModelIndex presetIndexForGroup(const KisTagSP &tag, const QString &presetName) const;
+    QIcon pinnedGroupIcon(const KisTagSP &tag) const;
 
     friend class KoToolBoxDocker;
 
