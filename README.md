@@ -8,7 +8,7 @@ Koma Paint is based on [Krita](https://krita.org) and keeps its painting engine,
 
 Development used AI coding assistants; the app itself contains no generative AI features. Its only MCP support is an opt-in developer plugin for automated testing, off by default.
 
-**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
+**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Speed lines and focus lines](#speed-lines-and-focus-lines) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
 
 ## Why make this?
 
@@ -162,15 +162,35 @@ Balloons go on a balloon layer, which is created above the current layer (above 
 
 To letter a balloon, click inside it with the Text tool and type. The text is centred across and down inside the balloon, with room around it, and wraps to the balloon's shape.
 
+### Speed lines and focus lines
+
+![A four-panel comic page with focus lines around a lettered balloon, vertical and horizontal speed lines, and focus lines drawn in bunches, each clipped to its panel, with the Speed Lines tool's options shown](screenshots/comic-effect-lines.png)
+
+The **Effect Lines** tool group:
+
+- **Focus Lines:** drag from the point of interest outwards to set the clear space around it. Lines taper in from the edge towards it. Hold Shift for a circle.
+- **Speed Lines:** drag in the direction of motion. Lines run parallel across the area. Hold Shift for steps of 15°.
+
+Each effect goes on its own vector layer. Inside a frame border folder the lines fill that panel and are clipped to it; otherwise they fill the canvas.
+
+The lines stay editable. Select an effect lines layer with its tool to show handles: move or resize the clear space, or turn the speed lines. The tool options change the selected lines:
+
+- line width, gap and length, and how much each varies;
+- where speed lines sit (start, middle or end);
+- drawing lines in bunches;
+- colour.
+
+**Shuffle Lines** draws them again with new variation.
+
 ## Working with Krita
 
-- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, and balloons as vector shapes with text inside.
+- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, balloons as vector shapes with text inside, and speed and focus lines as ordinary vector layers that Krita cannot redraw from their settings.
 - **Settings and resources** are shared with Krita's locations (`kritarc` and the Krita resource folder). The first time Koma Paint starts, it switches to its own theme, workspace and controls.
 - **Learning.** Koma Paint uses Krita's painting engine, so most of the [Krita manual](https://docs.krita.org/en/user_manual.html) applies. That covers brushes, layers, filters, selections and animation.
 
 ## Status
 
-Koma Paint is in active development. The workspace, Sub Tool panel, layers, colour mixing, Quick Access, vector lineart, frame border folders and speech balloons described above are available now.
+Koma Paint is in active development. The workspace, Sub Tool panel, layers, colour mixing, Quick Access, vector lineart, frame border folders, speech balloons and effect lines described above are available now.
 
 Vector lineart is arriving in steps. **Next:** pinch and redraw tools, snapping to control points, erasing across all vector layers, and converting raster lineart to vector.
 
