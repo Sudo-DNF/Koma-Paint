@@ -2788,8 +2788,8 @@ void TestSvgText::testShapeInsideAlignContentCenter()
         if (!text) {
             return QRectF();
         }
-        QScopedPointer<KoShape> glyphs(text->textOutline());
-        return glyphs ? glyphs->absoluteOutlineRect() : QRectF();
+        // The boxes a selection of all the text covers: the laid-out lines.
+        return text->selectionBoxes(0, text->posForIndex(text->plainText().size())).boundingRect();
     };
 
     const QRectF top = glyphBounds(QString());
@@ -2797,6 +2797,7 @@ void TestSvgText::testShapeInsideAlignContentCenter()
     QVERIFY(!top.isEmpty());
     QVERIFY(!centred.isEmpty());
     QVERIFY2(top.top() < 20, qPrintable(QString::number(top.top())));
+    QVERIFY2(centred.top() > top.top() + 40, qPrintable(QString("top %1 centred %2").arg(top.top()).arg(centred.top())));
     const qreal above = centred.top();
     const qreal below = 200 - centred.bottom();
     QVERIFY2(qAbs(above - below) < 8, qPrintable(QString("above %1 below %2").arg(above).arg(below)));
