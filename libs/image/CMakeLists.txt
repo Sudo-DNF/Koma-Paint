@@ -242,6 +242,7 @@ set(kritaimage_LIB_SRCS
    kis_timed_signal_threshold.cpp
    kis_layer.cc
    KomaComicNodeRoles.cpp
+   KomaDraftLayers.cpp
    kis_indirect_painting_support.cpp
    kis_abstract_projection_plane.cpp
    kis_layer_projection_plane.cpp

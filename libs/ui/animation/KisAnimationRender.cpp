@@ -13,6 +13,8 @@
 #include <QApplication>
 
 #include "KisDocument.h"
+#include "KomaDraftLayers.h"
+#include "kis_image.h"
 #include "KisViewManager.h"
 #include "KisAnimationRenderingOptions.h"
 #include "KisMimeDatabase.h"
@@ -117,7 +119,18 @@ bool KisAnimationRender::render(KisDocument *doc, KisViewManager *viewManager, K
     }
 
     const bool batchMode = false; // TODO: fetch correctly!
-    KisAsyncAnimationFramesSaveDialog exporter(doc->image(),
+    // Draft layers are left out of rendered frames, as out of exported
+    // images: render from a copy of the image with them hidden.
+    KisImageSP renderedImage = doc->image();
+    if (KomaDraftLayers::hasVisibleDraftLayers(renderedImage)) {
+        renderedImage->barrierLock(true);
+        renderedImage = doc->image()->clone(true);
+        doc->image()->unlock();
+        KomaDraftLayers::hideDraftLayers(renderedImage);
+        renderedImage->waitForDone();
+    }
+
+    KisAsyncAnimationFramesSaveDialog exporter(renderedImage,
                                                KisTimeSpan::fromTimeToTime(encoderOptions.firstFrame,
                                                                       encoderOptions.lastFrame),
                                                baseFileName,

@@ -109,6 +109,7 @@
 #include "KisPart.h"
 #include "KisApplication.h"
 #include "KisDocument.h"
+#include <KomaDraftLayers.h>
 #include "KisImportExportManager.h"
 #include "KisView.h"
 #include "kis_grid_config.h"
@@ -158,37 +159,6 @@ bool exportKeepsDraftLayers(const QByteArray &mimeType)
             || mimeType == QByteArrayLiteral("application/x-krita-archive");
 }
 
-bool isVisibleDraftLayer(KisNodeSP node)
-{
-    const KisLayer *layer = qobject_cast<const KisLayer*>(node.data());
-    return layer && layer->isDraft() && layer->visible();
-}
-
-bool hasVisibleDraftLayers(KisImageSP image)
-{
-    return image && KisLayerUtils::recursiveFindNode(image->root(), isVisibleDraftLayer);
-}
-
-/**
- * Hides the visible draft layers of \p image. Only ever call it on an
- * image cloned for saving: the change is not undoable. Returns true if
- * a layer was hidden, the caller then has to wait for the image to
- * regenerate its projection.
- */
-bool hideDraftLayersForExport(KisImageSP image)
-{
-    bool hidDraftLayers = false;
-    KisLayerUtils::recursiveApplyNodes(image->root(), [&hidDraftLayers](KisNodeSP node) {
-        if (isVisibleDraftLayer(node)) {
-            node->setVisible(false);
-            hidDraftLayers = true;
-        }
-    });
-    if (hidDraftLayers) {
-        image->refreshGraphAsync();
-    }
-    return hidDraftLayers;
-}
 }
 
 
@@ -1379,7 +1349,7 @@ void KisDocument::copyFromDocumentImpl(const KisDocument &rhs, CopyPolicy policy
 
 bool KisDocument::exportDocumentSync(const QString &path, const QByteArray &mimeType, KisPropertiesConfigurationSP exportConfiguration)
 {
-    if (!exportKeepsDraftLayers(mimeType) && hasVisibleDraftLayers(d->image)) {
+    if (!exportKeepsDraftLayers(mimeType) && KomaDraftLayers::hasVisibleDraftLayers(d->image)) {
         /**
          * Draft layers are hidden on a clone, so that the document
          * itself (often one open in a view, when called from a script)
@@ -1390,7 +1360,7 @@ bool KisDocument::exportDocumentSync(const QString &path, const QByteArray &mime
             return false;
         }
         exportDocument->setFileBatchMode(fileBatchMode());
-        hideDraftLayersForExport(exportDocument->image());
+        KomaDraftLayers::hideDraftLayers(exportDocument->image());
         exportDocument->image()->waitForDone();
 
         const bool result = exportDocument->exportDocumentSync(path, mimeType, exportConfiguration);
@@ -1490,7 +1460,7 @@ KritaUtils::BackgroudSavingStartResult KisDocument::initiateSavingInBackground(c
     }
 
     if (!exportKeepsDraftLayers(job.mimeType)
-            && hideDraftLayersForExport(clonedDocument->image())) {
+            && KomaDraftLayers::hideDraftLayers(clonedDocument->image())) {
         waitForImage(clonedDocument->image());
     }
 
