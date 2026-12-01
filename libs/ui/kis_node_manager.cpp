@@ -855,10 +855,8 @@ void KisNodeManager::slotUiActivatedNode(KisNodeSP node)
                 << "KarbonCalligraphyTool"
                 << "PathTool";
 
+        // Brushes stay active on vector layers, where they ink lineart.
         QStringList pixelTools = QStringList()
-                << "KritaShape/KisToolBrush"
-                << "KritaShape/KisToolDyna"
-                << "KritaShape/KisToolMultiBrush"
                 << "KritaFill/KisToolFill"
                 << "KritaFill/KisToolGradient";
 
