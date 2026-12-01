@@ -8,7 +8,7 @@ Koma Paint is based on [Krita](https://krita.org) and keeps its painting engine,
 
 Development used AI coding assistants; the app itself contains no generative AI features. Its only MCP support is an opt-in developer plugin for automated testing, off by default.
 
-**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Speed lines and focus lines](#speed-lines-and-focus-lines) · [Screentones](#screentones) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
+**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Speed lines, focus lines and flashes](#speed-lines-focus-lines-and-flashes) · [Screentones](#screentones) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
 
 ## Why make this?
 
@@ -148,21 +148,22 @@ Lineart lines are saved in `.kra` files and export to SVG as ordinary filled pat
 - The **Frame Border** tool group:
   - **Rectangle Frame:** drag to add a frame. Its edges snap to the canvas, the inner border and other panels, or one gutter away from them.
   - **Polyline Frame:** click the panel's corners. Double-click, press Enter or click the first corner to finish.
+  - **Frame Border Pen:** draw a panel's outline freehand.
   - **Divide Frame:** drag across panels to split them, leaving a gutter. Hold Shift for a straight cut. The tool options set the horizontal and vertical gutters and what the new panel gets: a copy of the folder and its layers, a new empty folder, or the same folder.
   - **Comic Panel Editing Tool:** Krita's knife, for cutting and joining panels.
 - To reshape a frame, select its folder and use the Object tool. Move the panel, drag its points, or change its border; the layers inside stay where they are.
 
 **Speech balloons.** The **Balloon** tool group:
 
-- **Ellipse Balloon** and **Rounded Balloon:** drag to draw a balloon. Hold Shift for a circle or square.
+- **Ellipse Balloon** and **Rounded Balloon:** drag to draw a balloon. Hold Shift for a circle or square. An ellipse balloon's outline can be smooth, a **cloud** for thoughts, or **spiky** for shouts, with a size for the bumps or points.
 - **Balloon Pen:** draw a balloon's outline freehand.
-- **Balloon Tail:** drag from inside a balloon to where the tail points. Tails can be straight or curved and are joined to the balloon's outline.
+- **Balloon Tail:** drag from inside a balloon to where the tail points. A speech tail can be straight or curved and is joined to the balloon's outline. A **thought** tail is a trail of shrinking bubbles.
 
 Balloons go on a balloon layer, which is created above the current layer (above a frame folder rather than inside it, so balloons can cross panel borders). Line width, line colour and fill colour are in the tool options.
 
 To letter a balloon, click inside it with the Text tool and type. The text is centred across and down inside the balloon, with room around it, and wraps to the balloon's shape.
 
-### Speed lines and focus lines
+### Speed lines, focus lines and flashes
 
 ![A four-panel comic page with focus lines around a lettered balloon, vertical and horizontal speed lines, and focus lines drawn in bunches, each clipped to its panel, with the Speed Lines tool's options shown](screenshots/comic-effect-lines.png)
 
@@ -170,10 +171,13 @@ The **Effect Lines** tool group:
 
 - **Focus Lines:** drag from the point of interest outwards to set the clear space around it. Lines taper in from the edge towards it. Hold Shift for a circle.
 - **Speed Lines:** drag in the direction of motion. Lines run parallel across the area. Hold Shift for steps of 15°.
+- **Flash:** drag from the centre outwards to size a burst of spikes. Hold Shift for a round burst. The **Lines** style draws filled spikes. **Outlined burst** draws one white burst with an outline (a sea urchin flash); a gap of about 12° gives the classic star.
+
+![A comic page with an outlined flash burst in a freehand frame, a cloud thought balloon with a trail of bubbles, and a spiky shout balloon, with the Flash tool's options shown](screenshots/comic-flash-balloons.png)
 
 Each effect goes on its own vector layer. Inside a frame border folder the lines fill that panel and are clipped to it; otherwise they fill the canvas.
 
-The lines stay editable. Select an effect lines layer with its tool to show handles: move or resize the clear space, or turn the speed lines. The tool options change the selected lines:
+The lines stay editable. Select an effect lines layer with its tool to show handles: move or resize the clear space or the burst, or turn the speed lines. The tool options change the selected lines:
 
 - line width, gap and length, and how much each varies;
 - where speed lines sit (start, middle or end);
@@ -200,7 +204,7 @@ Paint on a tone layer with any brush to add tone, whatever the brush colour, and
 
 ## Working with Krita
 
-- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, balloons as vector shapes with text inside, speed and focus lines as ordinary vector layers that Krita cannot redraw from their settings, tone layers as screentone fill layers, and Tone effects as halftone filter masks.
+- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, balloons as vector shapes with text inside, speed lines, focus lines and flashes as ordinary vector layers that Krita cannot redraw from their settings, tone layers as screentone fill layers, and Tone effects as halftone filter masks.
 - **Settings and resources** are shared with Krita's locations (`kritarc` and the Krita resource folder). The first time Koma Paint starts, it switches to its own theme, workspace and controls.
 - **Learning.** Koma Paint uses Krita's painting engine, so most of the [Krita manual](https://docs.krita.org/en/user_manual.html) applies. That covers brushes, layers, filters, selections and animation.
 
