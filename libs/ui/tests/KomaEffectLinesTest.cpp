@@ -55,6 +55,20 @@ Settings speedSettings()
     return s;
 }
 
+/**
+ * Waits for @p image while handling events: shape layers transform their
+ * shapes in the GUI thread for image transforms, so a blocking
+ * waitForDone() could deadlock with them.
+ */
+void waitForImage(KisImageSP image)
+{
+    while (!image->tryBarrierLock(true)) {
+        QTest::qWait(10);
+    }
+    image->unlock();
+    QTest::qWait(50);
+}
+
 struct EffectDocument {
     EffectDocument()
         : doc(KisPart::instance()->createDocument())
@@ -277,8 +291,7 @@ void KomaEffectLinesTest::testSettingsFollowImageTransforms()
     // Halving the image halves the lines, and their settings with them, so
     // the next edit redraws them where they now are.
     d.image->scaleImage(QSize(200, 150), d.image->xRes(), d.image->yRes(), new KisBilinearFilterStrategy());
-    d.image->waitForDone();
-    QTest::qWait(50);
+    waitForImage(d.image);
     Settings s = settings(layer);
     QVERIFY(qAbs(s.area.width() - 200) < 0.5);
     QVERIFY(qAbs(s.area.height() - 150) < 0.5);
@@ -292,8 +305,7 @@ void KomaEffectLinesTest::testSettingsFollowImageTransforms()
     // Undoing the scale puts the settings back too.
     d.doc->undoStack()->undo();
     d.doc->undoStack()->undo();
-    d.image->waitForDone();
-    QTest::qWait(50);
+    waitForImage(d.image);
     QVERIFY(qAbs(settings(layer).area.width() - 400) < 0.5);
     QVERIFY(qAbs(settings(layer).lineWidth - 4) < 0.01);
 }
@@ -312,6 +324,69 @@ void KomaEffectLinesTest::testTransformedSettings()
     const Settings mirrored = transformed(speed, QTransform::fromScale(-1, 1));
     QVERIFY(qAbs(qAbs(mirrored.angle) - 180) < 1e-6);
     QCOMPARE(mirrored.gap, speed.gap);
+}
+
+namespace
+{
+Settings flashSettings()
+{
+    Settings s;
+    s.kind = Kind::Flash;
+    s.area = QRectF(0, 0, 400, 300);
+    s.centre = QPointF(200, 150);
+    s.radii = QSizeF(100, 100);
+    s.length = 0.6;
+    s.lineWidth = 8;
+    s.gap = 6;
+    s.gapDisarray = 0;
+    s.lengthDisarray = 0;
+    s.seed = 5;
+    return s;
+}
+}
+
+void KomaEffectLinesTest::testFlashBurstsOutwards()
+{
+    const Settings s = flashSettings();
+    const QPainterPath spikes = generate(s);
+    QCOMPARE(spikes.toSubpathPolygons().size(), 60);
+    // Spikes start on the inner circle (radius 40) and reach the outer one.
+    QVERIFY(!spikes.contains(s.centre));
+    QVERIFY(!spikes.contains(s.centre + QPointF(20, 0)));
+    const QRectF bounds = spikes.boundingRect();
+    QVERIFY(qAbs(bounds.width() - 200) < 4);
+    QVERIFY(qAbs(bounds.height() - 200) < 4);
+    bool ok = false;
+    QCOMPARE(Settings::fromString(s.toString(), &ok).kind, Kind::Flash);
+}
+
+void KomaEffectLinesTest::testOutlinedFlashIsOneBurst()
+{
+    Settings s = flashSettings();
+    s.outlined = true;
+    s.outlineWidth = 2;
+    const QPainterPath burst = generate(s);
+    // The centre and the spikes are one shape.
+    QVERIFY(burst.contains(s.centre));
+    QCOMPARE(burst.toSubpathPolygons().size(), 1);
+    QVERIFY(qAbs(burst.boundingRect().width() - 200) < 4);
+
+    const Settings read = Settings::fromString(s.toString());
+    QVERIFY(read.outlined);
+    QCOMPARE(read.outlineWidth, 2.0);
+
+    EffectDocument d;
+    KisNodeSP layer;
+    d.image->undoAdapter()->addCommand(addLayerCommand(d.image, d.doc->shapeController(), d.art, s, &layer));
+    QCOMPARE(layer->name(), QStringLiteral("Flash 1"));
+    KoPathShape *shape = linesShape(layer);
+    QVERIFY(shape->stroke());
+    QVERIFY(shape->background());
+
+    // Lines style drops the outline again.
+    s.outlined = false;
+    d.image->undoAdapter()->addCommand(changeCommand(layer, s, kundo2_noi18n("lines")));
+    QVERIFY(!shape->stroke());
 }
 
 KISTEST_MAIN(KomaEffectLinesTest)

@@ -145,7 +145,7 @@ QPointF KomaEffectLinesTool::handlePosition(const Settings &s, Drag handle) cons
 {
     switch (handle) {
     case Drag::Centre:
-        return s.kind == Kind::Focus ? s.centre : s.area.center();
+        return isRadial(s.kind) ? s.centre : s.area.center();
     case Drag::RadiusX:
         return s.centre + QPointF(s.radii.width(), 0);
     case Drag::RadiusY:
@@ -169,7 +169,7 @@ KomaEffectLinesTool::Drag KomaEffectLinesTool::handleAt(const QPointF &point) co
     }
     const Settings s = settings(layer);
     const qreal reach = viewToDocument(handleSize * 2);
-    const QList<Drag> handles = m_kind == Kind::Focus ? QList<Drag>{Drag::RadiusX, Drag::RadiusY, Drag::Centre}
+    const QList<Drag> handles = isRadial(m_kind) ? QList<Drag>{Drag::RadiusX, Drag::RadiusY, Drag::Centre}
                                                       : QList<Drag>{Drag::Angle};
     for (Drag handle : handles) {
         if (QLineF(handlePosition(s, handle), point).length() <= reach) {
@@ -186,7 +186,7 @@ Settings KomaEffectLinesTool::draggedSettings() const
     Settings s = m_before;
     switch (m_drag) {
     case Drag::Create:
-        if (m_kind == Kind::Focus) {
+        if (isRadial(m_kind)) {
             s.centre = m_start;
             s.radii = QSizeF(qAbs(delta.x()), qAbs(delta.y()));
             if (shift) {
@@ -285,9 +285,7 @@ void KomaEffectLinesTool::endPrimaryAction(KoPointerEvent *event)
             kisCanvas->viewManager()->nodeManager()->slotNonUiActivatedNode(layer);
         }
     } else if (KisNodeSP layer = editedLayer()) {
-        const KUndo2MagicString text = m_kind == Kind::Focus ? kundo2_i18n("Change Focus Lines")
-                                                             : kundo2_i18n("Change Speed Lines");
-        if (KUndo2Command *command = changeCommand(layer, s, text)) {
+        if (KUndo2Command *command = changeCommand(layer, s, changeText())) {
             canvas()->addCommand(command);
         }
     }
@@ -333,7 +331,7 @@ void KomaEffectLinesTool::updateOverlay()
     if (KisNodeSP layer = editedLayer()) {
         const Settings s = settings(layer);
         now |= s.area;
-        if (s.kind == Kind::Focus) {
+        if (isRadial(s.kind)) {
             now |= QRectF(s.centre - QPointF(s.radii.width(), s.radii.height()), s.radii * 2);
         }
     }
@@ -368,7 +366,7 @@ void KomaEffectLinesTool::paint(QPainter &gc, const KoViewConverter &converter)
     if (m_drag != Drag::None || editedLayer()) {
         gc.setBrush(Qt::NoBrush);
         gc.setPen(QPen(t.pulse, 1.5, Qt::DashLine));
-        if (m_kind == Kind::Focus) {
+        if (isRadial(m_kind)) {
             gc.drawEllipse(toView.map(s.centre), toView.map(QLineF(0, 0, s.radii.width(), 0)).length(),
                            toView.map(QLineF(0, 0, 0, s.radii.height())).length());
         } else {
@@ -377,7 +375,7 @@ void KomaEffectLinesTool::paint(QPainter &gc, const KoViewConverter &converter)
         if (m_drag != Drag::Create) {
             gc.setPen(QPen(t.pulse, 1.5));
             gc.setBrush(t.surface);
-            const QList<Drag> handles = m_kind == Kind::Focus ? QList<Drag>{Drag::Centre, Drag::RadiusX, Drag::RadiusY}
+            const QList<Drag> handles = isRadial(m_kind) ? QList<Drag>{Drag::Centre, Drag::RadiusX, Drag::RadiusY}
                                                               : QList<Drag>{Drag::Angle};
             for (Drag handle : handles) {
                 gc.drawEllipse(toView.map(handlePosition(s, handle)), handleSize, handleSize);
@@ -418,7 +416,7 @@ void KomaEffectLinesTool::showSettings()
     const qreal pixel = 1.0 / resolution();
     KisNodeSP layer = selectedLayer();
     const Settings s = layer ? settings(layer) : Settings::fromConfig(m_kind, resolution());
-    const bool focus = m_kind == Kind::Focus;
+    const bool focus = isRadial(m_kind);
 
     auto set = [](auto *widget, auto value) {
         const QSignalBlocker blocker(widget);
@@ -447,15 +445,59 @@ void KomaEffectLinesTool::showSettings()
         const QSignalBlocker blocker(m_color.data());
         m_color->setColor(KoColor(s.color, KoColorSpaceRegistry::instance()->rgb8()));
     }
+    if (m_style) {
+        {
+            const QSignalBlocker blocker(m_style.data());
+            m_style->setCurrentIndex(s.outlined ? 1 : 0);
+        }
+        set(m_outlineWidth.data(), s.outlineWidth / pixel);
+        m_outlineWidth->setEnabled(s.outlined);
+    }
+}
+
+KUndo2MagicString KomaEffectLinesTool::changeText() const
+{
+    switch (m_kind) {
+    case Kind::Focus:
+        return kundo2_i18n("Change Focus Lines");
+    case Kind::Speed:
+        return kundo2_i18n("Change Speed Lines");
+    case Kind::Flash:
+        return kundo2_i18n("Change Flash");
+    }
+    return KUndo2MagicString();
 }
 
 QWidget *KomaEffectLinesTool::createOptionWidget()
 {
-    const bool focus = m_kind == Kind::Focus;
+    const bool focus = isRadial(m_kind);
+    const bool flash = m_kind == Kind::Flash;
     QWidget *widget = new QWidget();
     widget->setObjectName(KomaEffectLinesToolFactory::idForKind(m_kind) + QStringLiteral(" option widget"));
     QFormLayout *layout = new QFormLayout(widget);
-    const KUndo2MagicString text = focus ? kundo2_i18n("Change Focus Lines") : kundo2_i18n("Change Speed Lines");
+    const KUndo2MagicString text = changeText();
+
+    if (flash) {
+        m_style = new QComboBox(widget);
+        m_style->addItem(i18nc("Flash style", "Lines"));
+        m_style->addItem(i18nc("Flash style", "Outlined burst"));
+        m_style->setToolTip(i18n("Lines: filled spikes.\nOutlined burst: one white burst with an outline, a sea urchin flash."));
+        layout->addRow(i18n("Style:"), m_style);
+        m_outlineWidth = new QDoubleSpinBox(widget);
+        m_outlineWidth->setRange(0.5, 200.0);
+        m_outlineWidth->setDecimals(1);
+        m_outlineWidth->setSuffix(i18nc("Pixels unit suffix", " px"));
+        m_outlineWidth->setToolTip(i18n("Width of an outlined burst's outline."));
+        layout->addRow(i18n("Outline width:"), m_outlineWidth);
+        connect(m_style.data(), QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, text](int index) {
+            m_outlineWidth->setEnabled(index == 1);
+            changeSettings(text, Option::Style, [&](Settings &s) { s.outlined = index == 1; });
+        });
+        connect(m_outlineWidth.data(), QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, text](double value) {
+            const qreal pixel = 1.0 / resolution();
+            changeSettings(text, Option::OutlineWidth, [&](Settings &s) { s.outlineWidth = value * pixel; });
+        });
+    }
 
     auto percent = [&](Option option, const QString &label, const QString &tip, int minimum, auto apply) {
         QSpinBox *box = new QSpinBox(widget);
@@ -504,13 +546,14 @@ QWidget *KomaEffectLinesTool::createOptionWidget()
                             [](Settings &s, qreal v) { s.gapDisarray = v; });
 
     m_length = percent(Option::Length, i18n("Length:"),
-                       focus ? i18n("How far the lines reach in from the edge towards the clear space.")
-                             : i18n("How much of the area the lines cross."),
+                       flash ? i18n("How long the spikes are, as a part of the flash's radius.")
+                       : focus ? i18n("How far the lines reach in from the edge towards the clear space.")
+                               : i18n("How much of the area the lines cross."),
                        5, [](Settings &s, qreal v) { s.length = v; });
     m_lengthDisarray = percent(Option::LengthDisarray, i18n("Length variation:"), i18n("How much the lines' lengths vary."), 0,
                                [](Settings &s, qreal v) { s.lengthDisarray = v; });
 
-    if (!focus) {
+    if (m_kind == Kind::Speed) {
         m_angle = new QDoubleSpinBox(widget);
         m_angle->setRange(-360.0, 360.0);
         m_angle->setDecimals(1);
@@ -590,14 +633,22 @@ KomaEffectLinesToolFactory::KomaEffectLinesToolFactory(Kind kind)
 {
     setSection(ToolBoxSection::Shape);
     setActivationShapeId(KRITA_TOOL_ACTIVATION_ID);
-    if (kind == Kind::Focus) {
+    switch (kind) {
+    case Kind::Focus:
         setToolTip(i18n("Focus Lines"));
         setIconName(koIconNameCStr("tool_focus_lines"));
         setPriority(44);
-    } else {
+        break;
+    case Kind::Speed:
         setToolTip(i18n("Speed Lines"));
         setIconName(koIconNameCStr("tool_speed_lines"));
         setPriority(45);
+        break;
+    case Kind::Flash:
+        setToolTip(i18n("Flash"));
+        setIconName(koIconNameCStr("tool_flash"));
+        setPriority(46);
+        break;
     }
 }
 
@@ -608,5 +659,13 @@ KoToolBase *KomaEffectLinesToolFactory::createTool(KoCanvasBase *canvas)
 
 QString KomaEffectLinesToolFactory::idForKind(Kind kind)
 {
-    return kind == Kind::Focus ? QStringLiteral("KomaFocusLines") : QStringLiteral("KomaSpeedLines");
+    switch (kind) {
+    case Kind::Focus:
+        return QStringLiteral("KomaFocusLines");
+    case Kind::Speed:
+        return QStringLiteral("KomaSpeedLines");
+    case Kind::Flash:
+        return QStringLiteral("KomaFlash");
+    }
+    return QString();
 }

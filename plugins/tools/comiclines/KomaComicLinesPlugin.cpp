@@ -22,6 +22,7 @@ public:
     {
         KoToolRegistry::instance()->add(new KomaEffectLinesToolFactory(KomaEffectLines::Kind::Focus));
         KoToolRegistry::instance()->add(new KomaEffectLinesToolFactory(KomaEffectLines::Kind::Speed));
+        KoToolRegistry::instance()->add(new KomaEffectLinesToolFactory(KomaEffectLines::Kind::Flash));
     }
 };
 

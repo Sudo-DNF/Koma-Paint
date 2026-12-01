@@ -22,5 +22,15 @@
       <isCheckable>true</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="KomaFlash">
+      <icon>tool_flash</icon>
+      <text>Flash</text>
+      <whatsThis></whatsThis>
+      <toolTip>Drag from the centre outwards to draw a burst of spikes</toolTip>
+      <iconText>Flash</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
   </Actions>
 </ActionCollection>

@@ -18,6 +18,7 @@
 #include <KoAddRemoveShapeCommands.h>
 #include <KoColorBackground.h>
 #include <KoPathShape.h>
+#include <KoShapeStroke.h>
 #include <KoProperties.h>
 #include <KomaComicNodeRoles.h>
 #include <commands/kis_image_layer_add_command.h>
@@ -201,6 +202,46 @@ QPainterPath focusLines(const Settings &settings)
     return path;
 }
 
+QPainterPath flashLines(const Settings &settings)
+{
+    QPainterPath path;
+    path.setFillRule(Qt::WindingFill);
+    Random random(settings.seed);
+    Spacing spacing(settings, random);
+    const qreal reach = qBound(0.05, settings.length, 1.0);
+    const QSizeF inner = settings.radii * (1.0 - reach);
+    const qreal first = settings.gap * random.next();
+    for (qreal degrees = first; degrees < first + 360 - settings.gap / 2; degrees += spacing.step()) {
+        const qreal a = qDegreesToRadians(degrees);
+        const QPointF direction(qCos(a), qSin(a));
+        const QPointF base = settings.centre + QPointF(inner.width() * direction.x(), inner.height() * direction.y());
+        const QPointF rim = settings.centre + QPointF(settings.radii.width() * direction.x(),
+                                                      settings.radii.height() * direction.y());
+        qreal width = lineWidth(settings, random);
+        if (settings.outlined) {
+            // A burst's spikes are as wide as their share of the centre, so
+            // neighbours meet at the base and the outline reads as one star.
+            const qreal slot = qDegreesToRadians(settings.gap) * (inner.width() + inner.height()) / 2;
+            width = qMax(width, slot * 1.15);
+        }
+        const qreal length = random.next();
+        const QPointF tip = base + (rim - base) * (1 - settings.lengthDisarray * length);
+        if (QLineF(base, tip).length() <= 0) {
+            continue;
+        }
+        // The thick end sits a little inside the centre, so spikes join up.
+        const QPointF inwards = normalized(base - tip) * width;
+        addWedge(path, base + inwards, tip, width);
+    }
+    if (settings.outlined) {
+        // One burst: the centre and every spike merged into a single outline.
+        QPainterPath centre;
+        centre.addEllipse(settings.centre, inner.width() + settings.lineWidth, inner.height() + settings.lineWidth);
+        path = path.united(centre).simplified();
+    }
+    return path;
+}
+
 QPainterPath speedLines(const Settings &settings)
 {
     QPainterPath path;
@@ -246,7 +287,67 @@ QPainterPath speedLines(const Settings &settings)
 
 QString kindName(Kind kind)
 {
-    return kind == Kind::Focus ? QStringLiteral("focus") : QStringLiteral("speed");
+    switch (kind) {
+    case Kind::Focus:
+        return QStringLiteral("focus");
+    case Kind::Speed:
+        return QStringLiteral("speed");
+    case Kind::Flash:
+        return QStringLiteral("flash");
+    }
+    return QString();
+}
+
+Kind kindFromName(const QString &name)
+{
+    if (name == QLatin1String("speed")) {
+        return Kind::Speed;
+    }
+    if (name == QLatin1String("flash")) {
+        return Kind::Flash;
+    }
+    return Kind::Focus;
+}
+
+QString effectName(Kind kind)
+{
+    switch (kind) {
+    case Kind::Focus:
+        return i18nc("Comic effect", "Focus Lines");
+    case Kind::Speed:
+        return i18nc("Comic effect", "Speed Lines");
+    case Kind::Flash:
+        return i18nc("Comic effect", "Flash");
+    }
+    return QString();
+}
+
+QString configPrefix(Kind kind)
+{
+    switch (kind) {
+    case Kind::Focus:
+        return QStringLiteral("Focus");
+    case Kind::Speed:
+        return QStringLiteral("Speed");
+    case Kind::Flash:
+        return QStringLiteral("Flash");
+    }
+    return QString();
+}
+
+/// Gives @p shape the fill and outline @p settings draw with.
+void applyLook(KoPathShape *shape, const Settings &settings)
+{
+    shape->setFillRule(Qt::WindingFill);
+    if (settings.kind == Kind::Flash && settings.outlined) {
+        shape->setBackground(QSharedPointer<KoShapeBackground>(new KoColorBackground(Qt::white)));
+        KoShapeStrokeSP stroke(new KoShapeStroke(qMax(0.01, settings.outlineWidth), settings.color));
+        stroke->setJoinStyle(Qt::MiterJoin);
+        shape->setStroke(stroke);
+    } else {
+        shape->setBackground(QSharedPointer<KoShapeBackground>(new KoColorBackground(settings.color)));
+        shape->setStroke(KoShapeStrokeModelSP());
+    }
 }
 
 QString anchorName(Anchor anchor)
@@ -277,11 +378,8 @@ KoPathShape *createShape(const Settings &settings)
 {
     QPainterPath lines = generate(settings);
     KoPathShape *shape = KoPathShape::createShapeFromPainterPath(lines);
-    shape->setFillRule(Qt::WindingFill);
-    shape->setBackground(QSharedPointer<KoShapeBackground>(new KoColorBackground(settings.color)));
-    shape->setStroke(KoShapeStrokeModelSP());
-    shape->setName(settings.kind == Kind::Focus ? i18nc("Comic effect", "Focus Lines")
-                                                : i18nc("Comic effect", "Speed Lines"));
+    applyLook(shape, settings);
+    shape->setName(effectName(settings.kind));
     // The lines are redrawn from the layer's settings, so they are edited
     // with the effect line tools rather than moved with the Object tool.
     shape->setSelectable(false);
@@ -304,8 +402,7 @@ void apply(KisNodeSP layer, const QString &text)
         lines.closeSubpath();
     }
     KomaPathOutline::setOutline(shape, lines);
-    shape->setFillRule(Qt::WindingFill);
-    shape->setBackground(QSharedPointer<KoShapeBackground>(new KoColorBackground(settings.color)));
+    applyLook(shape, settings);
     shape->update();
 }
 
@@ -356,12 +453,17 @@ private:
 };
 }
 
+bool isRadial(Kind kind)
+{
+    return kind == Kind::Focus || kind == Kind::Flash;
+}
+
 QString Settings::toString() const
 {
     QJsonObject o;
     o["kind"] = kindName(kind);
     o["area"] = QJsonObject{{"x", area.x()}, {"y", area.y()}, {"w", area.width()}, {"h", area.height()}};
-    if (kind == Kind::Focus) {
+    if (isRadial(kind)) {
         o["centre"] = QJsonObject{{"x", centre.x()}, {"y", centre.y()}};
         o["radii"] = QJsonObject{{"x", radii.width()}, {"y", radii.height()}};
     } else {
@@ -377,6 +479,9 @@ QString Settings::toString() const
     if (grouping) {
         o["groupSize"] = groupSize;
         o["groupGap"] = groupGap;
+    }
+    if (kind == Kind::Flash && outlined) {
+        o["outlineWidth"] = outlineWidth;
     }
     o["color"] = color.name(QColor::HexArgb);
     o["seed"] = qint64(seed);
@@ -395,7 +500,7 @@ Settings Settings::fromString(const QString &text, bool *ok)
         return s;
     }
     const QJsonObject o = document.object();
-    s.kind = o["kind"].toString() == QLatin1String("speed") ? Kind::Speed : Kind::Focus;
+    s.kind = kindFromName(o["kind"].toString());
     const QJsonObject area = o["area"].toObject();
     s.area = QRectF(area["x"].toDouble(), area["y"].toDouble(), area["w"].toDouble(), area["h"].toDouble());
     const QJsonObject centre = o["centre"].toObject();
@@ -407,12 +512,14 @@ Settings Settings::fromString(const QString &text, bool *ok)
     s.lineWidth = qMax(0.0, o["lineWidth"].toDouble(s.lineWidth));
     s.widthDisarray = qBound(0.0, o["widthDisarray"].toDouble(s.widthDisarray), 1.0);
     // A gap of nothing would never finish drawing.
-    const qreal smallestGap = s.kind == Kind::Focus ? 0.05 : 0.01;
+    const qreal smallestGap = isRadial(s.kind) ? 0.05 : 0.01;
     s.gap = qMax(smallestGap, o["gap"].toDouble(s.gap));
     s.gapDisarray = qBound(0.0, o["gapDisarray"].toDouble(s.gapDisarray), 1.0);
     s.length = qBound(0.0, o["length"].toDouble(s.length), 1.0);
     s.lengthDisarray = qBound(0.0, o["lengthDisarray"].toDouble(s.lengthDisarray), 1.0);
     s.grouping = o.contains("groupSize");
+    s.outlined = o.contains("outlineWidth");
+    s.outlineWidth = qMax(0.0, o["outlineWidth"].toDouble(s.outlineWidth));
     s.groupSize = qMax(1, o["groupSize"].toInt(s.groupSize));
     s.groupGap = qMax(0, o["groupGap"].toInt(s.groupGap));
     const QColor color(o["color"].toString());
@@ -426,20 +533,21 @@ Settings Settings::fromString(const QString &text, bool *ok)
 Settings Settings::fromConfig(Kind kind, qreal resolution)
 {
     const qreal pixel = resolution > 0 ? 1.0 / resolution : 1.0;
-    const bool focus = kind == Kind::Focus;
+    const bool radial = isRadial(kind);
+    const bool flash = kind == Kind::Flash;
     const KConfigGroup group = KSharedConfig::openConfig()->group(configGroup);
-    const QString prefix = focus ? QStringLiteral("Focus") : QStringLiteral("Speed");
+    const QString prefix = configPrefix(kind);
     auto entry = [&](const char *key, auto fallback) {
         return group.readEntry(QString(prefix + QLatin1String(key)), fallback);
     };
 
     Settings s;
     s.kind = kind;
-    s.lineWidth = qMax(0.1, entry("LineWidth", 10.0)) * pixel;
+    s.lineWidth = qMax(0.1, entry("LineWidth", flash ? 16.0 : 10.0)) * pixel;
     s.widthDisarray = qBound(0.0, entry("WidthDisarray", 0.5), 1.0);
-    s.gap = focus ? qBound(0.1, entry("Gap", 2.0), 90.0) : qMax(1.0, entry("Gap", 20.0)) * pixel;
+    s.gap = radial ? qBound(0.1, entry("Gap", flash ? 4.0 : 2.0), 90.0) : qMax(1.0, entry("Gap", 20.0)) * pixel;
     s.gapDisarray = qBound(0.0, entry("GapDisarray", 0.6), 1.0);
-    s.length = qBound(0.05, entry("Length", focus ? 1.0 : 0.75), 1.0);
+    s.length = qBound(0.05, entry("Length", kind == Kind::Speed ? 0.75 : (flash ? 0.6 : 1.0)), 1.0);
     s.lengthDisarray = qBound(0.0, entry("LengthDisarray", 0.5), 1.0);
     s.anchor = anchorFromName(entry("Anchor", QStringLiteral("middle")));
     s.angle = entry("Angle", 0.0);
@@ -447,21 +555,22 @@ Settings Settings::fromConfig(Kind kind, qreal resolution)
     s.groupSize = qMax(1, entry("GroupSize", 10));
     s.groupGap = qMax(0, entry("GroupGap", 4));
     s.color = entry("Color", QColor(Qt::black));
+    s.outlined = entry("Outlined", false);
+    s.outlineWidth = qMax(0.1, entry("OutlineWidth", 4.0)) * pixel;
     return s;
 }
 
 void Settings::saveToConfig(qreal resolution) const
 {
     const qreal pixel = resolution > 0 ? 1.0 / resolution : 1.0;
-    const bool focus = kind == Kind::Focus;
     KConfigGroup group = KSharedConfig::openConfig()->group(configGroup);
-    const QString prefix = focus ? QStringLiteral("Focus") : QStringLiteral("Speed");
+    const QString prefix = configPrefix(kind);
     auto write = [&](const char *key, auto value) {
         group.writeEntry(QString(prefix + QLatin1String(key)), value);
     };
     write("LineWidth", lineWidth / pixel);
     write("WidthDisarray", widthDisarray);
-    write("Gap", focus ? gap : gap / pixel);
+    write("Gap", isRadial(kind) ? gap : gap / pixel);
     write("GapDisarray", gapDisarray);
     write("Length", length);
     write("LengthDisarray", lengthDisarray);
@@ -469,9 +578,13 @@ void Settings::saveToConfig(qreal resolution) const
     write("GroupSize", groupSize);
     write("GroupGap", groupGap);
     write("Color", color);
-    if (!focus) {
+    if (kind == Kind::Speed) {
         write("Anchor", anchorName(anchor));
         write("Angle", angle);
+    }
+    if (kind == Kind::Flash) {
+        write("Outlined", outlined);
+        write("OutlineWidth", outlineWidth / pixel);
     }
 }
 
@@ -485,7 +598,18 @@ QPainterPath generate(const Settings &settings)
     if (settings.area.isEmpty() || settings.gap <= 0 || settings.lineWidth <= 0) {
         return QPainterPath();
     }
-    QPainterPath path = settings.kind == Kind::Focus ? focusLines(settings) : speedLines(settings);
+    QPainterPath path;
+    switch (settings.kind) {
+    case Kind::Focus:
+        path = focusLines(settings);
+        break;
+    case Kind::Speed:
+        path = speedLines(settings);
+        break;
+    case Kind::Flash:
+        path = flashLines(settings);
+        break;
+    }
     path.setFillRule(Qt::WindingFill);
     return path;
 }
@@ -572,14 +696,23 @@ KUndo2Command *addLayerCommand(KisImageSP image, KoShapeControllerBase *shapeCon
         above = node;
     }
 
-    const QString baseName = settings.kind == Kind::Focus ? i18nc("Comic effect layer", "Focus Lines")
-                                                          : i18nc("Comic effect layer", "Speed Lines");
+    const QString baseName = effectName(settings.kind);
     KisShapeLayerSP layer = new KisShapeLayer(shapeController, image, KomaComicNodeRoles::nextLayerName(image->root(), baseName), OPACITY_OPAQUE_U8);
     setRole(layer.data(), Role::EffectLines);
     layer->setNodeProperty(effectLinesPropertyName(), settings.toString());
 
     KisCommandUtils::CompositeCommand *command = new KisCommandUtils::CompositeCommand();
-    command->setText(settings.kind == Kind::Focus ? kundo2_i18n("Add Focus Lines") : kundo2_i18n("Add Speed Lines"));
+    switch (settings.kind) {
+    case Kind::Focus:
+        command->setText(kundo2_i18n("Add Focus Lines"));
+        break;
+    case Kind::Speed:
+        command->setText(kundo2_i18n("Add Speed Lines"));
+        break;
+    case Kind::Flash:
+        command->setText(kundo2_i18n("Add Flash"));
+        break;
+    }
     command->addCommand(new KisImageLayerAddCommand(image, layer, parent, above));
     command->addCommand(new KoAddShapeCommand(createShape(settings), layer.data()));
     if (createdLayer) {
@@ -619,6 +752,7 @@ Settings transformed(const Settings &settings, const QTransform &t)
 
     const qreal scale = std::sqrt(qAbs(t.determinant()));
     s.lineWidth = settings.lineWidth * scale;
+    s.outlineWidth = settings.outlineWidth * scale;
     if (s.kind == Kind::Speed) {
         s.gap = settings.gap * scale;
     }

@@ -17,6 +17,7 @@
         <file>dark_tool_balloon_tail.svg</file>
         <file>dark_tool_focus_lines.svg</file>
         <file>dark_tool_speed_lines.svg</file>
+        <file>dark_tool_flash.svg</file>
         <file>dark_komapaint_tone.svg</file>
         <file>light_tool_balloon_ellipse.svg</file>
         <file>light_tool_balloon_rounded.svg</file>
@@ -24,6 +25,7 @@
         <file>light_tool_balloon_tail.svg</file>
         <file>light_tool_focus_lines.svg</file>
         <file>light_tool_speed_lines.svg</file>
+        <file>light_tool_flash.svg</file>
         <file>light_komapaint_tone.svg</file>
         <file>dark_krita_tool_ellipse.svg</file>
         <file>dark_krita_tool_freehand.svg</file>

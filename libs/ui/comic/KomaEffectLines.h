@@ -44,7 +44,11 @@ namespace KomaEffectLines
 enum class Kind {
     Focus,
     Speed,
+    Flash,  ///< Spikes bursting outwards from a point.
 };
+
+/// Whether lines of @p kind radiate around a centre (focus lines and flashes).
+KRITAUI_EXPORT bool isRadial(Kind kind);
 
 /// Where speed lines sit along the area.
 enum class Anchor {
@@ -57,21 +61,24 @@ struct KRITAUI_EXPORT Settings {
     Kind kind {Kind::Focus};
 
     QRectF area;            ///< The area the lines fill.
-    QPointF centre;         ///< Focus lines: the centre of the clear ellipse.
-    QSizeF radii;           ///< Focus lines: the clear ellipse's radii.
+    QPointF centre;         ///< Focus lines and flashes: the centre.
+    QSizeF radii;           ///< Focus lines: the clear ellipse's radii. Flashes: the outer reach of the spikes.
     qreal angle {0.0};      ///< Speed lines: direction in degrees (0 is to the right, y down).
 
     qreal lineWidth {2.0};      ///< Width at a line's thick end.
     qreal widthDisarray {0.5};  ///< 0-1: how much line widths vary.
-    qreal gap {1.5};            ///< Focus lines: degrees between lines. Speed lines: distance.
+    qreal gap {1.5};            ///< Focus lines and flashes: degrees between lines. Speed lines: distance.
     qreal gapDisarray {0.5};    ///< 0-1: how much the gaps vary.
-    qreal length {1.0};         ///< 0-1: line length as a part of the space available.
+    qreal length {1.0};         ///< 0-1: line length as a part of the space available (flashes: of the radius).
     qreal lengthDisarray {0.4}; ///< 0-1: how much line lengths vary.
     Anchor anchor {Anchor::Middle};
 
     bool grouping {false};      ///< Draw the lines in bunches with empty space between.
     int groupSize {10};         ///< Lines in a bunch.
     int groupGap {4};           ///< Missing lines between bunches.
+
+    bool outlined {false};      ///< Flashes: one white burst with an outline instead of filled spikes.
+    qreal outlineWidth {0.5};   ///< Flashes: width of the outline.
 
     QColor color {Qt::black};
     quint32 seed {1};           ///< Seeds the variation, so the same settings draw the same lines.
@@ -94,7 +101,10 @@ struct KRITAUI_EXPORT Settings {
     bool operator!=(const Settings &other) const { return !(*this == other); }
 };
 
-/// The lines, as one filled outline (non-zero fill).
+/**
+ * The lines, as one filled outline (non-zero fill). An outlined flash is
+ * one burst shape, to be filled with paper and outlined in the colour.
+ */
 KRITAUI_EXPORT QPainterPath generate(const Settings &settings);
 
 /// The area lines drawn on @p current fill by default: its frame's panels, or the canvas.

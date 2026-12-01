@@ -12,6 +12,7 @@
 #include <kis_node.h>
 #include <comic/KomaEffectLines.h>
 #include <kis_tool.h>
+#include <kundo2magicstring.h>
 
 class QCheckBox;
 class QComboBox;
@@ -26,6 +27,8 @@ class KisColorButton;
  *   clear space around it; Shift makes it a circle.
  * - Speed lines: drag in the direction of motion; Shift keeps to steps of
  *   15 degrees.
+ * - Flash: drag from the centre outwards to size the burst; Shift makes it
+ *   round.
  *
  * The lines fill the panel of the frame folder being worked on, or the
  * canvas, on a new effect lines layer. With an effect lines layer of the
@@ -81,6 +84,8 @@ private:
         GroupSize,
         GroupGap,
         Color,
+        Style,
+        OutlineWidth,
     };
 
     qreal resolution() const;
@@ -104,6 +109,8 @@ private:
                         const std::function<void(KomaEffectLines::Settings &)> &change);
     /// Shows the settings of the layer being worked on, or the tool's.
     void showSettings();
+    /// The undo text for changing this tool's kind of lines.
+    KUndo2MagicString changeText() const;
 
     KomaEffectLines::Kind m_kind;
     Drag m_drag {Drag::None};
@@ -125,6 +132,8 @@ private:
     QPointer<QSpinBox> m_groupSize;
     QPointer<QSpinBox> m_groupGap;
     QPointer<KisColorButton> m_color;
+    QPointer<QComboBox> m_style;            ///< Flash only.
+    QPointer<QDoubleSpinBox> m_outlineWidth; ///< Flash only.
 };
 
 class KomaEffectLinesToolFactory : public KoToolFactoryBase

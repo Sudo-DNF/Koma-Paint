@@ -21,6 +21,8 @@ private Q_SLOTS:
     void testLayerSurvivesSaveAndReload();
     void testSettingsFollowImageTransforms();
     void testTransformedSettings();
+    void testFlashBurstsOutwards();
+    void testOutlinedFlashIsOneBurst();
 };
 
 #endif
