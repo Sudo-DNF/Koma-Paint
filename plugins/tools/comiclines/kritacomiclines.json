@@ -1,0 +1,9 @@
+{
+    "Id": "Comic Effect Line Tools",
+    "Type": "Service",
+    "X-KDE-Library": "kritacomiclines",
+    "X-KDE-ServiceTypes": [
+        "Krita/Tool"
+    ],
+    "X-Krita-Version": "28"
+}

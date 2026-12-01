@@ -15,6 +15,7 @@ add_subdirectory( tool_knife )
 add_subdirectory( correctline )
 add_subdirectory( comicframe )
 add_subdirectory( comicballoon )
+add_subdirectory( comiclines )
 
 
 install( FILES

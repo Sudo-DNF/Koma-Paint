@@ -15,10 +15,14 @@
         <file>dark_tool_balloon_rounded.svg</file>
         <file>dark_tool_balloon_pen.svg</file>
         <file>dark_tool_balloon_tail.svg</file>
+        <file>dark_tool_focus_lines.svg</file>
+        <file>dark_tool_speed_lines.svg</file>
         <file>light_tool_balloon_ellipse.svg</file>
         <file>light_tool_balloon_rounded.svg</file>
         <file>light_tool_balloon_pen.svg</file>
         <file>light_tool_balloon_tail.svg</file>
+        <file>light_tool_focus_lines.svg</file>
+        <file>light_tool_speed_lines.svg</file>
         <file>dark_krita_tool_ellipse.svg</file>
         <file>dark_krita_tool_freehand.svg</file>
         <file>dark_krita_tool_freehandvector.svg</file>

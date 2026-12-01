@@ -312,8 +312,10 @@ void apply(KisNodeSP layer, const QString &text)
 class ChangeCommand : public KUndo2Command
 {
 public:
-    ChangeCommand(KisNodeSP layer, const QString &before, const QString &after, const KUndo2MagicString &text)
+    ChangeCommand(KisNodeSP layer, const QString &before, const QString &after, const KUndo2MagicString &text,
+                  int mergeKey)
         : KUndo2Command(text)
+        , m_mergeKey(mergeKey)
         , m_layer(layer)
         , m_before(before)
         , m_after(after)
@@ -332,13 +334,14 @@ public:
 
     int id() const override
     {
-        return 0x4B4F4D45; // "KOME"
+        // Commands only merge with others of the same id; -1 never merges.
+        return m_mergeKey ? 0x4B4F0000 + (m_mergeKey & 0xFFFF) : -1;
     }
 
     bool mergeWith(const KUndo2Command *other) override
     {
         const ChangeCommand *change = dynamic_cast<const ChangeCommand*>(other);
-        if (!change || change->m_layer != m_layer) {
+        if (!change || !m_mergeKey || change->m_mergeKey != m_mergeKey || change->m_layer != m_layer) {
             return false;
         }
         m_after = change->m_after;
@@ -346,6 +349,7 @@ public:
     }
 
 private:
+    int m_mergeKey;
     KisNodeSP m_layer;
     QString m_before;
     QString m_after;
@@ -431,9 +435,9 @@ Settings Settings::fromConfig(Kind kind, qreal resolution)
 
     Settings s;
     s.kind = kind;
-    s.lineWidth = qMax(0.1, entry("LineWidth", focus ? 14.0 : 10.0)) * pixel;
+    s.lineWidth = qMax(0.1, entry("LineWidth", 10.0)) * pixel;
     s.widthDisarray = qBound(0.0, entry("WidthDisarray", 0.5), 1.0);
-    s.gap = focus ? qBound(0.1, entry("Gap", 1.5), 90.0) : qMax(1.0, entry("Gap", 20.0)) * pixel;
+    s.gap = focus ? qBound(0.1, entry("Gap", 2.0), 90.0) : qMax(1.0, entry("Gap", 20.0)) * pixel;
     s.gapDisarray = qBound(0.0, entry("GapDisarray", 0.6), 1.0);
     s.length = qBound(0.05, entry("Length", focus ? 1.0 : 0.75), 1.0);
     s.lengthDisarray = qBound(0.0, entry("LengthDisarray", 0.5), 1.0);
@@ -570,7 +574,7 @@ KUndo2Command *addLayerCommand(KisImageSP image, KoShapeControllerBase *shapeCon
 
     const QString baseName = settings.kind == Kind::Focus ? i18nc("Comic effect layer", "Focus Lines")
                                                           : i18nc("Comic effect layer", "Speed Lines");
-    KisShapeLayerSP layer = new KisShapeLayer(shapeController, image, image->nextLayerName(baseName), OPACITY_OPAQUE_U8);
+    KisShapeLayerSP layer = new KisShapeLayer(shapeController, image, KomaComicNodeRoles::nextLayerName(image->root(), baseName), OPACITY_OPAQUE_U8);
     setRole(layer.data(), Role::EffectLines);
     layer->setNodeProperty(effectLinesPropertyName(), settings.toString());
 
@@ -584,14 +588,15 @@ KUndo2Command *addLayerCommand(KisImageSP image, KoShapeControllerBase *shapeCon
     return command;
 }
 
-KUndo2Command *changeCommand(KisNodeSP layer, const Settings &settings, const KUndo2MagicString &text)
+KUndo2Command *changeCommand(KisNodeSP layer, const Settings &settings, const KUndo2MagicString &text,
+                             int mergeKey)
 {
     bool ok = false;
     const Settings before = KomaEffectLines::settings(layer, &ok);
     if (!ok || before == settings || !linesShape(layer)) {
         return nullptr;
     }
-    return new ChangeCommand(layer, before.toString(), settings.toString(), text);
+    return new ChangeCommand(layer, before.toString(), settings.toString(), text, mergeKey);
 }
 
 }

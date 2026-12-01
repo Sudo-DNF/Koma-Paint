@@ -117,10 +117,11 @@ KRITAUI_EXPORT KUndo2Command *addLayerCommand(KisImageSP image, KoShapeControlle
 
 /**
  * A command redrawing the effect lines layer @p layer from @p settings.
- * Changes to the same layer made one after another merge into one undo step.
+ * Changes to the same layer made one after another with the same nonzero
+ * @p mergeKey, such as steps of one option, merge into one undo step.
  */
 KRITAUI_EXPORT KUndo2Command *changeCommand(KisNodeSP layer, const Settings &settings,
-                                            const KUndo2MagicString &text);
+                                            const KUndo2MagicString &text, int mergeKey = 0);
 
 }
 

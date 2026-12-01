@@ -173,6 +173,7 @@ void KomaEffectLinesTest::testLayerIsAddedAndChangedWithUndo()
     d.image->undoAdapter()->addCommand(addLayerCommand(d.image, d.doc->shapeController(), d.art, focusSettings(), &layer));
     d.image->waitForDone();
     QVERIFY(isEffectLinesLayer(layer));
+    QCOMPARE(layer->name(), QStringLiteral("Focus Lines 1"));
     QCOMPARE(layer->parent(), d.image->root());
     QCOMPARE(layer->prevSibling(), d.art);
     KoPathShape *shape = linesShape(layer);
@@ -189,6 +190,16 @@ void KomaEffectLinesTest::testLayerIsAddedAndChangedWithUndo()
     QVERIFY(!shape->outline().isEmpty());
     // Unchanged settings need no command.
     QVERIFY(!changeCommand(layer, changed, kundo2_noi18n("same")));
+
+    // Steps of one option merge into one undo step; other changes do not.
+    Settings wider = changed;
+    wider.lineWidth = 8;
+    d.image->undoAdapter()->addCommand(changeCommand(layer, wider, kundo2_noi18n("width"), 1));
+    wider.lineWidth = 9;
+    d.image->undoAdapter()->addCommand(changeCommand(layer, wider, kundo2_noi18n("width"), 1));
+    QCOMPARE(settings(layer).lineWidth, 9.0);
+    d.doc->undoStack()->undo();
+    QCOMPARE(settings(layer).toString(), changed.toString());
 
     d.doc->undoStack()->undo();
     QCOMPARE(settings(layer).toString(), focusSettings().toString());
