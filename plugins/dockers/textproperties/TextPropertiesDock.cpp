@@ -36,13 +36,26 @@ TextPropertiesDock::TextPropertiesDock()
     : QDockWidget(i18n("Text Properties"))
     , d(new Private)
 {
-    m_quickWidget = new KisQQuickWidget(this);
-
-    setWidget(m_quickWidget);
+    // Building the QML panel takes a good part of a second, and the panel
+    // is hidden in most workspaces, so it is built the first time it shows.
+    QWidget *placeholder = new QWidget(this);
+    placeholder->setMinimumHeight(100);
+    setWidget(placeholder);
     setEnabled(true);
+    connect(this, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (visible) {
+            loadPanel();
+        }
+    });
+}
 
+void TextPropertiesDock::loadPanel()
+{
+    if (m_quickWidget) {
+        return;
+    }
+    m_quickWidget = new KisQQuickWidget(this);
     m_quickWidget->setMinimumHeight(100);
-
     m_quickWidget->setSource(QUrl("qrc:/TextProperties.qml"));
 
     if (!m_quickWidget->errors().empty()) {
@@ -52,6 +65,15 @@ TextPropertiesDock::TextPropertiesDock()
     }
 
     m_quickWidget->setPalette(this->palette());
+    QWidget *placeholder = widget();
+    setWidget(m_quickWidget);
+    delete placeholder;
+}
+
+void TextPropertiesDock::showEvent(QShowEvent *event)
+{
+    loadPanel();
+    QDockWidget::showEvent(event);
 }
 
 TextPropertiesDock::~TextPropertiesDock()

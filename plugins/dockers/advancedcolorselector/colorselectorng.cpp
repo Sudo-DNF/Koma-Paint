@@ -8,6 +8,8 @@
 #include "colorselectorng.h"
 
 #include <kpluginfactory.h>
+#include <KConfigGroup>
+#include <KSharedConfig>
 
 #include <KoDockFactoryBase.h>
 #include <KoDockRegistry.h>
@@ -58,11 +60,20 @@ ColorSelectorNgPlugin::ColorSelectorNgPlugin(QObject *parent, const QVariantList
     //load and save preferences
     //if something in kritarc is missing, then the default from this load function will be used and saved back to kconfig.
     //this way, cfg.readEntry() in any part won't be able to set its own default
-    KisPreferenceSet* settings = settingsFactory->createPreferenceSet();
-    Q_ASSERT(settings);
-    settings->loadPreferences();
-    settings->savePreferences();
-    delete settings;
+    //
+    // Building the settings page for this takes a noticeable part of
+    // start-up, so it is only done until the defaults have been written.
+    // Raise defaultsVersion when the settings page gains settings.
+    const int defaultsVersion = 1;
+    KConfigGroup group = KSharedConfig::openConfig()->group("advancedColorSelector");
+    if (group.readEntry("KomaDefaultsWritten", 0) < defaultsVersion) {
+        KisPreferenceSet* settings = settingsFactory->createPreferenceSet();
+        Q_ASSERT(settings);
+        settings->loadPreferences();
+        settings->savePreferences();
+        delete settings;
+        group.writeEntry("KomaDefaultsWritten", defaultsVersion);
+    }
 
     preferenceSetRegistry->add("KisColorSelectorSettingsFactory", settingsFactory);
 }

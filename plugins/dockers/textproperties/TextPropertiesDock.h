@@ -32,9 +32,15 @@ public:
 public Q_SLOTS:
     QColor modalColorDialog(QColor oldColor);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
 
 
 private:
+    /// Builds the QML panel, the first time the docker shows.
+    void loadPanel();
+
     QPointer<KisCanvas2> m_canvas;
     KisQQuickWidget *m_quickWidget {0};
 
