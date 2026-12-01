@@ -8,7 +8,7 @@ Koma Paint is based on [Krita](https://krita.org) and keeps its painting engine,
 
 Development used AI coding assistants; the app itself contains no generative AI features. Its only MCP support is an opt-in developer plugin for automated testing, off by default.
 
-**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Speed lines and focus lines](#speed-lines-and-focus-lines) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
+**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Speed lines and focus lines](#speed-lines-and-focus-lines) · [Screentones](#screentones) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
 
 ## Why make this?
 
@@ -182,15 +182,31 @@ The lines stay editable. Select an effect lines layer with its tool to show hand
 
 **Shuffle Lines** draws them again with new variation.
 
+### Screentones
+
+![The demo illustration shown in screentones: the figure and the background each have a Tone effect, so their shading shows as dot screens at different frequencies](screenshots/comic-tones.png)
+
+**Tone layers.** Select an area and choose **Layer → New → Add Tone Layer**. With nothing selected, the tone covers the canvas. You choose:
+
+- frequency, in lines per inch;
+- density;
+- dot shape: round, square, diamond, ellipse or lines;
+- angle;
+- colour.
+
+Paint on a tone layer with any brush to add tone, whatever the brush colour, and erase to take it away. To change the tone later, open the layer's properties.
+
+**Tone effect.** **Layer → Tone Effect** shows any layer as dots, denser where the layer is darker, with the paper showing between them. Paint shading in greys and it prints as screentone. Untick **Show this layer as tones** to turn the effect off.
+
 ## Working with Krita
 
-- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, balloons as vector shapes with text inside, and speed and focus lines as ordinary vector layers that Krita cannot redraw from their settings.
+- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, balloons as vector shapes with text inside, speed and focus lines as ordinary vector layers that Krita cannot redraw from their settings, tone layers as screentone fill layers, and Tone effects as halftone filter masks.
 - **Settings and resources** are shared with Krita's locations (`kritarc` and the Krita resource folder). The first time Koma Paint starts, it switches to its own theme, workspace and controls.
 - **Learning.** Koma Paint uses Krita's painting engine, so most of the [Krita manual](https://docs.krita.org/en/user_manual.html) applies. That covers brushes, layers, filters, selections and animation.
 
 ## Status
 
-Koma Paint is in active development. The workspace, Sub Tool panel, layers, colour mixing, Quick Access, vector lineart, frame border folders, speech balloons and effect lines described above are available now.
+Koma Paint is in active development. The workspace, Sub Tool panel, layers, colour mixing, Quick Access, vector lineart, frame border folders, speech balloons, effect lines and screentones described above are available now.
 
 Vector lineart is arriving in steps. **Next:** pinch and redraw tools, snapping to control points, erasing across all vector layers, and converting raster lineart to vector.
 
