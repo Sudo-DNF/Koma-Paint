@@ -15,6 +15,8 @@ private Q_SLOTS:
     void testFreehandIsClosed();
     void testBalloonLayerIsMadeOnce();
     void testTailReshapesBalloonWithUndo();
+    void testCloudAndSpikyOutlines();
+    void testThoughtTailBubbles();
 };
 
 #endif

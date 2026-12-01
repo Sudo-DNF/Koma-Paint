@@ -127,4 +127,53 @@ void KomaBalloonTest::testTailReshapesBalloonWithUndo()
     QVERIFY(qAbs(balloon->absoluteOutlineRect().bottom() - before.bottom()) < 1.0);
 }
 
+void KomaBalloonTest::testCloudAndSpikyOutlines()
+{
+    const QRectF rect(0, 0, 300, 200);
+    for (const QPainterPath &outline : {KomaBalloon::cloud(rect, 40), KomaBalloon::spiky(rect, 40)}) {
+        // One closed outline filling the rectangle, with room for text inside.
+        QCOMPARE(outline.toSubpathPolygons().size(), 1);
+        QVERIFY(outline.contains(rect.center()));
+        QVERIFY(outline.contains(QRectF(100, 70, 100, 60)));
+        const QRectF bounds = outline.boundingRect();
+        QVERIFY(bounds.width() > 270 && bounds.width() < 310);
+        QVERIFY(bounds.height() > 170 && bounds.height() < 210);
+    }
+    // Bigger bumps make fewer of them.
+    QVERIFY(KomaBalloon::cloud(rect, 80).elementCount() < KomaBalloon::cloud(rect, 30).elementCount());
+    // A shout's points reach out and in again.
+    const QPainterPath shout = KomaBalloon::spiky(rect, 40);
+    QVERIFY(!shout.contains(QPointF(150, 3)) || !shout.contains(QPointF(140, 3)));
+}
+
+void KomaBalloonTest::testThoughtTailBubbles()
+{
+    const QPainterPath balloon = KomaBalloon::ellipse(QRectF(0, 0, 200, 100));
+    const QList<QPainterPath> bubbles = KomaBalloon::thoughtBubbles(balloon, QPointF(100, 50), QPointF(100, 260), 40);
+    QVERIFY(bubbles.size() >= 3);
+    qreal lastWidth = 1e9;
+    qreal lastTop = 0;
+    for (const QPainterPath &bubble : bubbles) {
+        const QRectF bounds = bubble.boundingRect();
+        // Outside the balloon, shrinking, and moving towards the tip.
+        QVERIFY(bounds.top() >= 100);
+        QVERIFY(bounds.width() < lastWidth);
+        QVERIFY(bounds.top() > lastTop);
+        lastWidth = bounds.width();
+        lastTop = bounds.top();
+    }
+
+    BalloonDocument d;
+    KisNodeSP layer;
+    d.image->undoAdapter()->addCommand(KomaBalloon::addBalloonCommand(
+        d.image, d.doc->shapeController(), d.art, balloon, KomaBalloon::Style(), &layer));
+    KoPathShape *shape = KomaBalloon::balloonAt(d.image, QPointF(100, 50));
+    QVERIFY(shape);
+    d.image->undoAdapter()->addCommand(KomaBalloon::addBubblesCommand(shape, bubbles));
+    KisShapeLayer *shapes = dynamic_cast<KisShapeLayer*>(layer.data());
+    QCOMPARE(shapes->shapes().size(), 1 + bubbles.size());
+    d.doc->undoStack()->undo();
+    QCOMPARE(shapes->shapes().size(), 1);
+}
+
 KISTEST_MAIN(KomaBalloonTest)

@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QKeyEvent>
@@ -81,8 +82,19 @@ QRectF KomaBalloonTool::dragRect(Qt::KeyboardModifiers modifiers) const
 QPainterPath KomaBalloonTool::balloonOutline() const
 {
     switch (m_mode) {
-    case Mode::Ellipse:
-        return KomaBalloon::ellipse(dragRect(m_modifiers));
+    case Mode::Ellipse: {
+        const QRectF rect = dragRect(m_modifiers);
+        const qreal size = settings().readEntry("BumpSize", 60) * pixelSize();
+        switch (KomaBalloon::Outline(settings().readEntry("EllipseOutline", 0))) {
+        case KomaBalloon::Outline::Cloud:
+            return KomaBalloon::cloud(rect, size);
+        case KomaBalloon::Outline::Spiky:
+            return KomaBalloon::spiky(rect, size);
+        case KomaBalloon::Outline::Smooth:
+            break;
+        }
+        return KomaBalloon::ellipse(rect);
+    }
     case Mode::Rounded:
         return KomaBalloon::rounded(dragRect(m_modifiers));
     case Mode::Pen:
@@ -156,6 +168,13 @@ void KomaBalloonTool::endPrimaryAction(KoPointerEvent *event)
         const qreal width = settings().readEntry("TailWidth", 40) * pixelSize();
         const bool curved = settings().readEntry("TailCurved", true);
         const QPainterPath outline = balloon->absoluteTransformation().map(balloon->outline());
+        if (thoughtTail()) {
+            if (KUndo2Command *command = KomaBalloon::addBubblesCommand(
+                    balloon, KomaBalloon::thoughtBubbles(outline, m_start, m_end, width * 1.5))) {
+                canvas()->addCommand(command);
+            }
+            return;
+        }
         const QPainterPath joined = KomaBalloon::withTail(outline, KomaBalloon::tail(m_start, m_end, width, curved),
                                                           KritaUtils::pathShapeBooleanSpaceWorkaround(img));
         if (KUndo2Command *command = KomaBalloon::reshapeCommand(balloon, joined, kundo2_i18n("Add Balloon Tail"))) {
@@ -217,9 +236,18 @@ QPainterPath KomaBalloonTool::previewPath() const
         path.addPolygon(QPolygonF(m_trail));
         return path;
     }
-    case Mode::Tail:
-        return KomaBalloon::tail(m_start, m_end, settings().readEntry("TailWidth", 40) * pixelSize(),
-                                 settings().readEntry("TailCurved", true));
+    case Mode::Tail: {
+        const qreal width = settings().readEntry("TailWidth", 40) * pixelSize();
+        if (thoughtTail() && m_balloon) {
+            QPainterPath bubbles;
+            const QPainterPath outline = m_balloon->absoluteTransformation().map(m_balloon->outline());
+            for (const QPainterPath &bubble : KomaBalloon::thoughtBubbles(outline, m_start, m_end, width * 1.5)) {
+                bubbles.addPath(bubble);
+            }
+            return bubbles;
+        }
+        return KomaBalloon::tail(m_start, m_end, width, settings().readEntry("TailCurved", true));
+    }
     }
     return QPainterPath();
 }
@@ -255,6 +283,18 @@ QWidget *KomaBalloonTool::createOptionWidget()
     QFormLayout *layout = new QFormLayout(widget);
 
     if (m_mode == Mode::Tail) {
+        QComboBox *type = new QComboBox(widget);
+        type->addItem(i18nc("Balloon tail type", "Speech"));
+        type->addItem(i18nc("Balloon tail type", "Thought"));
+        type->setCurrentIndex(thoughtTail() ? 1 : 0);
+        type->setToolTip(i18n("Speech: a pointed tail joined to the balloon.\n"
+                              "Thought: a trail of shrinking bubbles."));
+        connect(type, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [](int index) {
+            KConfigGroup group = settings();
+            group.writeEntry("TailType", index);
+        });
+        layout->addRow(i18n("Tail type:"), type);
+
         QSpinBox *width = new QSpinBox(widget);
         width->setRange(2, 1000);
         width->setSuffix(i18nc("Pixels unit suffix", " px"));
@@ -278,6 +318,32 @@ QWidget *KomaBalloonTool::createOptionWidget()
 
     const qreal pixel = pixelSize();
     const KomaBalloon::Style style = KomaBalloon::Style::fromConfig();
+
+    if (m_mode == Mode::Ellipse) {
+        QComboBox *outline = new QComboBox(widget);
+        outline->addItem(i18nc("Balloon outline", "Smooth"));
+        outline->addItem(i18nc("Balloon outline", "Cloud"));
+        outline->addItem(i18nc("Balloon outline", "Spiky"));
+        outline->setCurrentIndex(qBound(0, settings().readEntry("EllipseOutline", 0), 2));
+        outline->setToolTip(i18n("Smooth: a plain ellipse.\nCloud: round bumps, for thoughts.\nSpiky: sharp points, for shouts."));
+        QSpinBox *bump = new QSpinBox(widget);
+        bump->setRange(4, 2000);
+        bump->setSuffix(i18nc("Pixels unit suffix", " px"));
+        bump->setValue(settings().readEntry("BumpSize", 60));
+        bump->setToolTip(i18n("Size of a cloud's bumps or a shout's points."));
+        bump->setEnabled(outline->currentIndex() != 0);
+        connect(outline, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [bump](int index) {
+            KConfigGroup group = settings();
+            group.writeEntry("EllipseOutline", index);
+            bump->setEnabled(index != 0);
+        });
+        connect(bump, QOverload<int>::of(&QSpinBox::valueChanged), this, [](int value) {
+            KConfigGroup group = settings();
+            group.writeEntry("BumpSize", value);
+        });
+        layout->addRow(i18n("Outline:"), outline);
+        layout->addRow(i18n("Bump size:"), bump);
+    }
     QDoubleSpinBox *width = new QDoubleSpinBox(widget);
     width->setRange(0.0, 200.0);
     width->setDecimals(1);
@@ -304,6 +370,11 @@ QWidget *KomaBalloonTool::createOptionWidget()
     colorRow(i18n("Line color:"), style.lineColor, false);
     colorRow(i18n("Fill color:"), style.fillColor, true);
     return widget;
+}
+
+bool KomaBalloonTool::thoughtTail() const
+{
+    return settings().readEntry("TailType", 0) == 1;
 }
 
 KomaBalloonToolFactory::KomaBalloonToolFactory(KomaBalloonTool::Mode mode)

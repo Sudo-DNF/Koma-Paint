@@ -26,6 +26,8 @@
 #include <kis_node.h>
 
 #include "KomaPathOutline.h"
+
+#include <cmath>
 #include "flake/kis_shape_layer.h"
 
 namespace KomaBalloon
@@ -34,46 +36,6 @@ namespace KomaBalloon
 namespace
 {
 const char configGroup[] = "KomaBalloonTools";
-
-/// Ramer-Douglas-Peucker: the points of @p points that keep its shape within @p tolerance.
-QVector<QPointF> simplified(const QVector<QPointF> &points, qreal tolerance)
-{
-    if (points.size() < 3) {
-        return points;
-    }
-    QVector<bool> keep(points.size(), false);
-    keep.first() = keep.last() = true;
-    QVector<QPair<int, int>> ranges {{0, int(points.size()) - 1}};
-    while (!ranges.isEmpty()) {
-        const QPair<int, int> range = ranges.takeLast();
-        const QLineF chord(points[range.first], points[range.second]);
-        qreal farthest = -1;
-        int index = -1;
-        for (int i = range.first + 1; i < range.second; ++i) {
-            const QPointF d = points[i] - chord.p1();
-            const qreal length = chord.length();
-            const qreal distance = length > 0
-                ? qAbs(chord.dx() * d.y() - chord.dy() * d.x()) / length
-                : QLineF(chord.p1(), points[i]).length();
-            if (distance > farthest) {
-                farthest = distance;
-                index = i;
-            }
-        }
-        if (index >= 0 && farthest > tolerance) {
-            keep[index] = true;
-            ranges.append({range.first, index});
-            ranges.append({index, range.second});
-        }
-    }
-    QVector<QPointF> result;
-    for (int i = 0; i < points.size(); ++i) {
-        if (keep[i]) {
-            result.append(points[i]);
-        }
-    }
-    return result;
-}
 
 class ReshapeCommand : public KUndo2Command
 {
@@ -134,6 +96,86 @@ QPainterPath ellipse(const QRectF &rect)
     return path;
 }
 
+namespace
+{
+/// Points around the ellipse in @p rect about @p spacing apart, starting at the top.
+QVector<QPointF> aroundEllipse(const QRectF &rect, qreal spacing)
+{
+    const QPointF centre = rect.center();
+    const qreal rx = rect.width() / 2;
+    const qreal ry = rect.height() / 2;
+    // Ramanujan's approximation of the perimeter.
+    const qreal perimeter = M_PI * (3 * (rx + ry) - std::sqrt((3 * rx + ry) * (rx + 3 * ry)));
+    const int count = qMax(6, qRound(perimeter / qMax<qreal>(spacing, 1e-3)));
+    QVector<QPointF> points;
+    for (int i = 0; i < count; ++i) {
+        const qreal a = 2 * M_PI * i / count - M_PI / 2;
+        points.append(centre + QPointF(rx * qCos(a), ry * qSin(a)));
+    }
+    return points;
+}
+}
+
+QPainterPath cloud(const QRectF &rect, qreal bump)
+{
+    const QRectF r = rect.normalized();
+    // The bumps bulge out of the ellipse, so it sits a little inside the rectangle.
+    const qreal bulge = qMin(bump * 0.45, qMin(r.width(), r.height()) * 0.2);
+    const QRectF inner = r.adjusted(bulge, bulge, -bulge, -bulge);
+    const QVector<QPointF> points = aroundEllipse(inner, bump);
+    QPainterPath path;
+    if (points.size() < 3) {
+        path.addEllipse(r);
+        return path;
+    }
+    const QPointF centre = inner.center();
+    path.moveTo(points.first());
+    for (int i = 0; i < points.size(); ++i) {
+        const QPointF from = points[i];
+        const QPointF to = points[(i + 1) % points.size()];
+        const QPointF middle = (from + to) / 2;
+        QPointF outwards = middle - centre;
+        const qreal length = std::hypot(outwards.x(), outwards.y());
+        outwards = length > 0 ? outwards / length : QPointF(0, -1);
+        // Two control points far out make each bump nearly a half circle.
+        const qreal reach = QLineF(from, to).length() * 0.65;
+        path.cubicTo(from + outwards * reach, to + outwards * reach, to);
+    }
+    path.closeSubpath();
+    return path;
+}
+
+QPainterPath spiky(const QRectF &rect, qreal spike)
+{
+    const QRectF r = rect.normalized();
+    const qreal depth = qMin(r.width(), r.height()) * 0.14;
+    const QRectF inner = r.adjusted(depth, depth, -depth, -depth);
+    const QVector<QPointF> outer = aroundEllipse(r, spike);
+    QPainterPath path;
+    if (outer.size() < 3) {
+        path.addEllipse(r);
+        return path;
+    }
+    const QPointF centre = r.center();
+    const qreal irx = inner.width() / 2;
+    const qreal iry = inner.height() / 2;
+    for (int i = 0; i < outer.size(); ++i) {
+        // Every other point reaches a little less far, so the points look drawn.
+        const qreal reach = (i % 2) ? 0.92 : 1.0;
+        const QPointF point = centre + (outer[i] - centre) * reach;
+        const qreal a = 2 * M_PI * (i + 0.5) / outer.size() - M_PI / 2;
+        const QPointF valley = centre + QPointF(irx * qCos(a), iry * qSin(a));
+        if (i == 0) {
+            path.moveTo(point);
+        } else {
+            path.lineTo(point);
+        }
+        path.lineTo(valley);
+    }
+    path.closeSubpath();
+    return path;
+}
+
 QPainterPath rounded(const QRectF &rect)
 {
     const QRectF r = rect.normalized();
@@ -145,7 +187,7 @@ QPainterPath rounded(const QRectF &rect)
 
 QPainterPath freehand(const QVector<QPointF> &points, qreal tolerance)
 {
-    QVector<QPointF> corners = simplified(points, tolerance);
+    QVector<QPointF> corners = KomaPathOutline::simplified(points, tolerance);
     if (corners.size() > 3 && QLineF(corners.first(), corners.last()).length() <= tolerance) {
         corners.removeLast();
     }
@@ -189,6 +231,60 @@ QPainterPath tail(const QPointF &base, const QPointF &tip, qreal width, bool cur
     }
     path.closeSubpath();
     return path;
+}
+
+QList<QPainterPath> thoughtBubbles(const QPainterPath &balloon, const QPointF &base, const QPointF &tip, qreal width)
+{
+    QList<QPainterPath> bubbles;
+    const QLineF line(base, tip);
+    if (line.length() <= 0 || width <= 0) {
+        return bubbles;
+    }
+    // Where the line leaves the balloon.
+    qreal t = 0;
+    const qreal step = 1.0 / qMax(8, int(line.length()));
+    while (t < 1 && balloon.contains(line.pointAt(t))) {
+        t += step;
+    }
+    const QPointF start = line.pointAt(qMin(t, 1.0));
+    const qreal reach = QLineF(start, tip).length();
+    if (reach <= 0) {
+        return bubbles;
+    }
+    const QPointF along = (tip - start) / reach;
+
+    // Three or four bubbles, each smaller, with a gap between them.
+    qreal size = width;
+    qreal travelled = size * 0.25;
+    while (bubbles.size() < 4 && travelled + size <= reach + size * 0.5) {
+        const QPointF centre = start + along * (travelled + size / 2);
+        QPainterPath bubble;
+        bubble.addEllipse(centre, size / 2, size * 0.38);
+        bubbles.append(bubble);
+        travelled += size + size * 0.3;
+        size *= 0.62;
+        if (size < width * 0.15) {
+            break;
+        }
+    }
+    return bubbles;
+}
+
+KUndo2Command *addBubblesCommand(KoPathShape *balloon, const QList<QPainterPath> &bubbles)
+{
+    KoShapeContainer *layer = balloon ? balloon->parent() : nullptr;
+    if (!layer || bubbles.isEmpty()) {
+        return nullptr;
+    }
+    KUndo2Command *command = new KUndo2Command(kundo2_i18n("Add Thought Tail"));
+    for (const QPainterPath &outline : bubbles) {
+        KoPathShape *bubble = KoPathShape::createShapeFromPainterPath(outline);
+        bubble->setBackground(balloon->background());
+        bubble->setStroke(balloon->stroke());
+        bubble->setName(i18nc("A thought balloon's tail bubble", "Thought Bubble"));
+        new KoAddShapeCommand(bubble, layer, command);
+    }
+    return command;
 }
 
 QPainterPath withTail(const QPainterPath &balloon, const QPainterPath &tailPath, const QTransform &booleanSpace)

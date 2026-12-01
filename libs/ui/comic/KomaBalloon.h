@@ -48,8 +48,26 @@ struct KRITAUI_EXPORT Style {
     void saveToConfig() const;
 };
 
+/// The outline of an ellipse balloon.
+enum class Outline {
+    Smooth,  ///< A plain ellipse.
+    Cloud,   ///< Round bumps all around, for thoughts.
+    Spiky,   ///< Sharp points all around, for shouts.
+};
+
 /// An elliptical balloon filling @p rect.
 KRITAUI_EXPORT QPainterPath ellipse(const QRectF &rect);
+/**
+ * A cloud balloon filling @p rect: an ellipse of round bumps, each about
+ * @p bump across.
+ */
+KRITAUI_EXPORT QPainterPath cloud(const QRectF &rect, qreal bump);
+/**
+ * A shout balloon filling @p rect: an ellipse of sharp points about
+ * @p spike apart, reaching in to an inner ellipse.
+ */
+KRITAUI_EXPORT QPainterPath spiky(const QRectF &rect, qreal spike);
+
 /// A rounded rectangle balloon filling @p rect; corners are a quarter of its smaller side.
 KRITAUI_EXPORT QPainterPath rounded(const QRectF &rect);
 /// A smooth closed balloon through the points of a freehand outline.
@@ -61,6 +79,17 @@ KRITAUI_EXPORT QPainterPath freehand(const QVector<QPointF> &points, qreal toler
  * comic speech tail.
  */
 KRITAUI_EXPORT QPainterPath tail(const QPointF &base, const QPointF &tip, qreal width, bool curved);
+
+/**
+ * The bubbles of a thought balloon's tail: shrinking ellipses from the edge
+ * of @p balloon, along the line from @p base to @p tip, the first one
+ * @p width across. Document coordinates.
+ */
+KRITAUI_EXPORT QList<QPainterPath> thoughtBubbles(const QPainterPath &balloon, const QPointF &base,
+                                                  const QPointF &tip, qreal width);
+
+/// A command adding @p bubbles next to @p balloon, on its layer and with its look.
+KRITAUI_EXPORT KUndo2Command *addBubblesCommand(KoPathShape *balloon, const QList<QPainterPath> &bubbles);
 
 /// @p balloon with @p tail merged into its outline.
 KRITAUI_EXPORT QPainterPath withTail(const QPainterPath &balloon, const QPainterPath &tail,

@@ -7,6 +7,7 @@
 #define KOMAPATHOUTLINE_H
 
 #include <QPainterPath>
+#include <QVector>
 
 #include "kritaui_export.h"
 
@@ -21,6 +22,9 @@ namespace KomaPathOutline
  * outline, such as text flowing inside it, that it changed.
  */
 KRITAUI_EXPORT void setOutline(KoPathShape *shape, const QPainterPath &outline);
+
+/// The points of @p points that keep its shape within @p tolerance (Ramer-Douglas-Peucker).
+KRITAUI_EXPORT QVector<QPointF> simplified(const QVector<QPointF> &points, qreal tolerance);
 
 }
 

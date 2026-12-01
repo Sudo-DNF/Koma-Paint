@@ -20,7 +20,10 @@ class KoPathShape;
  * - Ellipse balloon and Rounded balloon: drag to draw a balloon; Shift
  *   makes it a circle or square.
  * - Balloon pen: draw a balloon's outline freehand.
- * - Balloon tail: drag from inside a balloon to where the tail points.
+ * - Ellipse balloons can have a cloud outline (thoughts) or a spiky one
+ *   (shouts).
+ * - Balloon tail: drag from inside a balloon to where the tail points; a
+ *   thought tail is a trail of shrinking bubbles.
  *
  * Balloons go on a balloon layer, made when the current layer is not one.
  * Text typed into a balloon with the Text tool is centred in it. Each
@@ -56,6 +59,8 @@ private:
     QPainterPath previewPath() const;
     void updatePreview();
     void cancel();
+    /// Whether the Balloon Tail tool draws thought bubbles.
+    bool thoughtTail() const;
 
     Mode m_mode;
     bool m_dragging {false};
