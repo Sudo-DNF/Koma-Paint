@@ -15,6 +15,7 @@
 #include <kis_layer_utils.h>
 #include <kis_paint_layer.h>
 #include <kis_undo_adapter.h>
+#include <kis_filter_strategy.h>
 #include <kistest.h>
 #include <kundo2command.h>
 #include <kundo2stack.h>
@@ -264,6 +265,53 @@ void KomaEffectLinesTest::testLayerSurvivesSaveAndReload()
     QVERIFY(!shape->isSelectable());
     QVERIFY(qAbs(shape->absoluteOutlineRect().width() - bounds.width()) < 1);
     QVERIFY(qAbs(shape->absoluteOutlineRect().height() - bounds.height()) < 1);
+}
+
+void KomaEffectLinesTest::testSettingsFollowImageTransforms()
+{
+    EffectDocument d;
+    KisNodeSP layer;
+    d.image->undoAdapter()->addCommand(addLayerCommand(d.image, d.doc->shapeController(), d.art, speedSettings(), &layer));
+    d.image->waitForDone();
+
+    // Halving the image halves the lines, and their settings with them, so
+    // the next edit redraws them where they now are.
+    d.image->scaleImage(QSize(200, 150), d.image->xRes(), d.image->yRes(), new KisBilinearFilterStrategy());
+    d.image->waitForDone();
+    QTest::qWait(50);
+    Settings s = settings(layer);
+    QVERIFY(qAbs(s.area.width() - 200) < 0.5);
+    QVERIFY(qAbs(s.area.height() - 150) < 0.5);
+    QVERIFY(qAbs(s.lineWidth - 2) < 0.01);
+    QVERIFY(qAbs(s.gap - 5) < 0.01);
+    const QRectF bounds = linesShape(layer)->absoluteOutlineRect();
+    s.color = Qt::blue;
+    d.image->undoAdapter()->addCommand(changeCommand(layer, s, kundo2_noi18n("recolour")));
+    QVERIFY(qAbs(linesShape(layer)->absoluteOutlineRect().width() - bounds.width()) < 2);
+
+    // Undoing the scale puts the settings back too.
+    d.doc->undoStack()->undo();
+    d.doc->undoStack()->undo();
+    d.image->waitForDone();
+    QTest::qWait(50);
+    QVERIFY(qAbs(settings(layer).area.width() - 400) < 0.5);
+    QVERIFY(qAbs(settings(layer).lineWidth - 4) < 0.01);
+}
+
+void KomaEffectLinesTest::testTransformedSettings()
+{
+    Settings s = focusSettings();
+    s.kind = Kind::Focus;
+    const Settings turned = transformed(s, QTransform().rotate(90));
+    QVERIFY(qAbs(turned.radii.width() - 50) < 1e-6);
+    QVERIFY(qAbs(turned.radii.height() - 80) < 1e-6);
+    QVERIFY(qAbs(turned.centre.x() + 150) < 1e-6);
+
+    Settings speed = speedSettings();
+    speed.angle = 0;
+    const Settings mirrored = transformed(speed, QTransform::fromScale(-1, 1));
+    QVERIFY(qAbs(qAbs(mirrored.angle) - 180) < 1e-6);
+    QCOMPARE(mirrored.gap, speed.gap);
 }
 
 KISTEST_MAIN(KomaEffectLinesTest)

@@ -599,4 +599,57 @@ KUndo2Command *changeCommand(KisNodeSP layer, const Settings &settings, const KU
     return new ChangeCommand(layer, before.toString(), settings.toString(), text, mergeKey);
 }
 
+Settings transformed(const Settings &settings, const QTransform &t)
+{
+    Settings s = settings;
+    s.area = t.mapRect(settings.area);
+    s.centre = t.map(settings.centre);
+
+    // How much the axes are stretched, and whether they swap (a quarter turn).
+    const qreal scaleX = std::hypot(t.m11(), t.m12());
+    const qreal scaleY = std::hypot(t.m21(), t.m22());
+    s.radii = QSizeF(settings.radii.width() * scaleX, settings.radii.height() * scaleY);
+    if (qAbs(t.m12()) > qAbs(t.m11())) {
+        s.radii.transpose();
+    }
+
+    const qreal a = qDegreesToRadians(settings.angle);
+    const QPointF direction = t.map(QPointF(qCos(a), qSin(a))) - t.map(QPointF());
+    s.angle = qRadiansToDegrees(qAtan2(direction.y(), direction.x()));
+
+    const qreal scale = std::sqrt(qAbs(t.determinant()));
+    s.lineWidth = settings.lineWidth * scale;
+    if (s.kind == Kind::Speed) {
+        s.gap = settings.gap * scale;
+    }
+    return s;
+}
+
+PlacementFollower::PlacementFollower(KisNodeSP layer)
+{
+    if (KoPathShape *shape = linesShape(layer)) {
+        m_layer = layer;
+        m_before = shape->absoluteTransformation();
+    }
+}
+
+PlacementFollower::~PlacementFollower()
+{
+    KoPathShape *shape = linesShape(m_layer);
+    if (!shape) {
+        return;
+    }
+    const QTransform change = m_before.inverted() * shape->absoluteTransformation();
+    if (change.isIdentity()) {
+        return;
+    }
+    bool ok = false;
+    const Settings before = settings(m_layer, &ok);
+    if (ok) {
+        // The lines have already moved; only their settings follow.
+        m_layer->setNodeProperty(KomaComicNodeRoles::effectLinesPropertyName(),
+                                 transformed(before, change).toString());
+    }
+}
+
 }

@@ -12,6 +12,7 @@
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
+#include <QTransform>
 
 #include <kundo2magicstring.h>
 
@@ -122,6 +123,28 @@ KRITAUI_EXPORT KUndo2Command *addLayerCommand(KisImageSP image, KoShapeControlle
  */
 KRITAUI_EXPORT KUndo2Command *changeCommand(KisNodeSP layer, const Settings &settings,
                                             const KUndo2MagicString &text, int mergeKey = 0);
+
+/**
+ * Keeps an effect lines layer's settings in step with its lines while the
+ * layer is moved or transformed as a whole, as image transforms, crops and
+ * their undo do: create one before changing the layer's placement; when it
+ * goes, the settings take the change, so later edits redraw the lines where
+ * they now are.
+ */
+class KRITAUI_EXPORT PlacementFollower
+{
+public:
+    explicit PlacementFollower(KisNodeSP layer);
+    ~PlacementFollower();
+
+private:
+    Q_DISABLE_COPY(PlacementFollower)
+    KisNodeSP m_layer;
+    QTransform m_before;
+};
+
+/// @p settings with their placement mapped by @p documentTransform.
+KRITAUI_EXPORT Settings transformed(const Settings &settings, const QTransform &documentTransform);
 
 }
 

@@ -19,6 +19,8 @@ private Q_SLOTS:
     void testLayerIsAddedAndChangedWithUndo();
     void testLayerGoesInsideFrameUnderBorder();
     void testLayerSurvivesSaveAndReload();
+    void testSettingsFollowImageTransforms();
+    void testTransformedSettings();
 };
 
 #endif

@@ -10,6 +10,7 @@
 #include <KomaComicNodeRoles.h>
 #include "kis_shape_layer.h"
 #include "KomaLineartShape.h"
+#include "comic/KomaEffectLines.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -540,12 +541,14 @@ void KisShapeLayer::slotMoveShapes(const QPointF &diff)
     QList<KoShape*> shapes = shapesToBeTransformed();
     if (shapes.isEmpty()) return;
 
+    KomaEffectLines::PlacementFollower follower(this);
     KoShapeMoveCommand cmd(shapes, diff);
     cmd.redo();
 }
 
 void KisShapeLayer::slotTransformShapes(const QTransform &newTransform)
 {
+    KomaEffectLines::PlacementFollower follower(this);
     KoShapeTransformCommand cmd({this}, {transformation()}, {newTransform});
     cmd.redo();
 }
