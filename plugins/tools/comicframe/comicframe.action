@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Tools">
+  <Actions category="tool-shortcuts">
+    <text>Frame Border</text>
+    <Action name="KomaFrameRectangle">
+      <icon>tool_comic_panel</icon>
+      <text>Rectangle Frame</text>
+      <whatsThis></whatsThis>
+      <toolTip>Drag to add a comic frame border folder</toolTip>
+      <iconText>Rectangle Frame</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KomaFramePolyline">
+      <icon>tool_comic_panel_move_point</icon>
+      <text>Polyline Frame</text>
+      <whatsThis></whatsThis>
+      <toolTip>Click the corners of a comic frame; double-click or press Enter to finish</toolTip>
+      <iconText>Polyline Frame</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KomaFrameDivide">
+      <icon>tool_comic_panel_cut</icon>
+      <text>Divide Frame</text>
+      <whatsThis></whatsThis>
+      <toolTip>Drag across a comic frame to divide it</toolTip>
+      <iconText>Divide Frame</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>

@@ -7,6 +7,7 @@
 #define KOMAFRAMEFOLDER_H
 
 #include <QColor>
+#include <QLineF>
 #include <QList>
 #include <QPainterPath>
 #include <QString>
@@ -80,6 +81,33 @@ KRITAUI_EXPORT bool syncClip(KisNodeSP frame);
 
 /// The panel outlines of @p frame in document coordinates.
 KRITAUI_EXPORT QList<QPainterPath> panelOutlines(KisNodeSP frame);
+
+/// The frame border folders in @p image, top to bottom.
+KRITAUI_EXPORT QList<KisNodeSP> frameFolders(KisImageSP image);
+
+/**
+ * Splits @p panel along the line through @p line, leaving a gutter of
+ * @p gutter between the two pieces. Returns both pieces, or nothing if the
+ * line does not divide the panel.
+ */
+KRITAUI_EXPORT QList<QPainterPath> splitPanel(const QPainterPath &panel, const QLineF &line, qreal gutter,
+                                              const QTransform &booleanSpace);
+
+/// What dividing a frame does with its folder.
+enum class DivideMode {
+    KeepFolder,       ///< Both panels stay in the folder.
+    DuplicateFolder,  ///< The new panel gets a copy of the folder and its layers.
+    EmptyFolder,      ///< The new panel gets a new, empty frame folder.
+};
+
+/**
+ * A command dividing every panel the drag from @p start to @p end crosses,
+ * along the line through them, with a gutter of @p gutter. Document
+ * coordinates. Null if no panel is divided.
+ */
+KRITAUI_EXPORT KUndo2Command *divideFramesCommand(KisImageSP image, KoShapeControllerBase *shapeController,
+                                                  const QPointF &start, const QPointF &end, qreal gutter,
+                                                  DivideMode mode);
 
 }
 

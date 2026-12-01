@@ -14,7 +14,10 @@
 #include <kundo2command.h>
 #include <kis_command_utils.h>
 
+#include <KoAddRemoveShapeCommands.h>
 #include <KoPathShape.h>
+#include <kis_algebra_2d.h>
+#include <kis_layer_utils.h>
 #include <KoShapeStroke.h>
 #include <KomaComicNodeRoles.h>
 #include <commands/kis_image_layer_add_command.h>
@@ -231,4 +234,142 @@ QList<QPainterPath> panelOutlines(KisNodeSP frame)
     return outlines;
 }
 
+QList<KisNodeSP> frameFolders(KisImageSP image)
+{
+    QList<KisNodeSP> frames;
+    if (!image) {
+        return frames;
+    }
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&frames](KisNodeSP node) {
+        if (KomaComicNodeRoles::role(node.data()) == KomaComicNodeRoles::Role::Frame) {
+            frames.prepend(node);
+        }
+    });
+    return frames;
 }
+
+QList<QPainterPath> splitPanel(const QPainterPath &panel, const QLineF &line, qreal gutter,
+                               const QTransform &booleanSpace)
+{
+    if (line.length() <= 0 || panel.isEmpty()) {
+        return {};
+    }
+    const QPainterPath outline = booleanSpace.map(panel);
+    const QList<QLineF> sides = KisAlgebra2D::getParallelLines(line, qMax<qreal>(0.0, gutter) / 2);
+    QLineF left = booleanSpace.map(sides[0]);
+    QLineF right = booleanSpace.map(sides[1]);
+    if (left.length() <= 0 || right.length() <= 0) {
+        return {};
+    }
+    // Extend the cut across the whole panel, as the knife tool does.
+    const QRect area = outline.boundingRect().adjusted(-10, -10, 10, 10).toAlignedRect();
+    KisAlgebra2D::cropLineToRect(left, area, true, true);
+    KisAlgebra2D::cropLineToRect(right, area, true, true);
+    const QList<QPainterPath> halves = KisAlgebra2D::getPathsFromRectangleCutThrough(QRectF(area), left, right);
+    if (halves.size() != 2) {
+        return {};
+    }
+
+    QList<QPainterPath> pieces;
+    const QTransform back = booleanSpace.inverted();
+    for (const QPainterPath &half : halves) {
+        QPainterPath piece = outline & half;
+        if (piece.isEmpty() || piece.boundingRect().width() < 1 || piece.boundingRect().height() < 1) {
+            return {};
+        }
+        piece.closeSubpath();
+        pieces.append(back.map(piece.simplified()));
+    }
+    return pieces;
+}
+
+KUndo2Command *divideFramesCommand(KisImageSP image, KoShapeControllerBase *shapeController,
+                                   const QPointF &start, const QPointF &end, qreal gutter,
+                                   DivideMode mode)
+{
+    using namespace KomaComicNodeRoles;
+    if (!image || QLineF(start, end).length() <= 0) {
+        return nullptr;
+    }
+    const QTransform booleanSpace = KritaUtils::pathShapeBooleanSpaceWorkaround(image);
+
+    // Only panels the drag itself crosses are divided.
+    QPainterPath drag;
+    drag.moveTo(start);
+    drag.lineTo(end);
+    QPainterPathStroker thin;
+    thin.setWidth(qMax<qreal>(1e-3, 1.0 / qMax<qreal>(image->xRes(), 1e-6)));
+    const QPainterPath dragArea = thin.createStroke(drag);
+
+    QScopedPointer<KisCommandUtils::CompositeCommand> command(new KisCommandUtils::CompositeCommand());
+    command->setText(kundo2_i18n("Divide Frame"));
+    bool divided = false;
+
+    for (KisNodeSP frame : frameFolders(image)) {
+        KisShapeLayer *border = borderLayerOf(frame);
+        if (!border) {
+            continue;
+        }
+        for (KoShape *panel : border->shapes()) {
+            const QPainterPath outline = panel->absoluteTransformation().map(panel->outline());
+            if (!outline.intersects(dragArea)) {
+                continue;
+            }
+            const QList<QPainterPath> pieces = splitPanel(outline, QLineF(start, end), gutter, booleanSpace);
+            if (pieces.size() != 2) {
+                continue;
+            }
+            divided = true;
+
+            auto pieceShape = [panel](const QPainterPath &piece) {
+                KoPathShape *shape = KoPathShape::createShapeFromPainterPath(piece);
+                shape->setBackground(QSharedPointer<KoShapeBackground>());
+                shape->setStroke(panel->stroke());
+                shape->setName(panel->name());
+                return shape;
+            };
+
+            command->addCommand(new KoRemoveShapeCommand(panel, border));
+            command->addCommand(new KoAddShapeCommand(pieceShape(pieces[0]), border));
+
+            if (mode == DivideMode::KeepFolder) {
+                command->addCommand(new KoAddShapeCommand(pieceShape(pieces[1]), border));
+                continue;
+            }
+
+            const QString name = image->nextLayerName(i18nc("Comic frame border folder", "Frame"));
+            if (mode == DivideMode::DuplicateFolder) {
+                KisNodeSP copy = frame->clone();
+                copy->setName(name);
+                // The copy is not in the image yet, so its panels can be set directly.
+                if (KisShapeLayer *copyBorder = borderLayerOf(copy)) {
+                    const QList<KoShape*> copied = copyBorder->shapes();
+                    for (KoShape *shape : copied) {
+                        copyBorder->removeShape(shape);
+                        delete shape;
+                    }
+                    copyBorder->addShape(pieceShape(pieces[1]));
+                }
+                // The layer being worked on stays active.
+                command->addCommand(new KisImageLayerAddCommand(
+                    image, copy, frame->parent(), frame,
+                    KisImageLayerAddCommand::DoRedoUpdates | KisImageLayerAddCommand::DoUndoUpdates
+                        | KisImageLayerAddCommand::DontActivateOnAddition));
+            } else {
+                Style style;
+                if (const KoShapeStroke *stroke = dynamic_cast<const KoShapeStroke*>(panel->stroke().data())) {
+                    style.lineWidth = stroke->lineWidth();
+                    style.color = stroke->color();
+                } else {
+                    style.lineWidth = 0;
+                }
+                command->addCommand(createFrameFolderCommand(image, shapeController, frame->parent(), frame,
+                                                             {pieces[1]}, style, name));
+            }
+        }
+    }
+    return divided ? command.take() : nullptr;
+}
+
+}
+

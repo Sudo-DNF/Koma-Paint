@@ -15,6 +15,10 @@ private Q_SLOTS:
     void testClipOutlineCoversBorder();
     void testFolderClipsToPanel();
     void testClipFollowsBorderAfterReload();
+    void testSplitPanelLeavesGutter();
+    void testDivideKeepsFolder();
+    void testDivideDuplicatesFolder();
+    void testDivideMakesEmptyFolder();
 };
 
 #endif

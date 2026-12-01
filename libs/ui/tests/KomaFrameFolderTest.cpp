@@ -205,4 +205,92 @@ void KomaFrameFolderTest::testClipFollowsBorderAfterReload()
     QCOMPARE(pixel(300, 120), QColor(Qt::red));
 }
 
+void KomaFrameFolderTest::testSplitPanelLeavesGutter()
+{
+    QPainterPath panel;
+    panel.addRect(0, 0, 200, 100);
+    const QList<QPainterPath> pieces =
+        KomaFrameFolder::splitPanel(panel, QLineF(100, 50, 100, 60), 20, QTransform::fromScale(4, 4));
+    QCOMPARE(pieces.size(), 2);
+    const QRectF a = pieces[0].boundingRect();
+    const QRectF b = pieces[1].boundingRect();
+    const QRectF leftPiece = a.left() < b.left() ? a : b;
+    const QRectF rightPiece = a.left() < b.left() ? b : a;
+    QVERIFY(qAbs(leftPiece.right() - 90) < 0.5);
+    QVERIFY(qAbs(rightPiece.left() - 110) < 0.5);
+    QVERIFY(qAbs(leftPiece.height() - 100) < 0.5);
+
+    // A line that misses the panel does not divide it.
+    QVERIFY(KomaFrameFolder::splitPanel(panel, QLineF(300, 0, 300, 10), 20, QTransform::fromScale(4, 4)).isEmpty());
+}
+
+namespace
+{
+/// Divides the page's frame with a vertical drag through x = 150.
+KUndo2Command *divideAtCentre(ComicDocument &comic, KomaFrameFolder::DivideMode mode)
+{
+    return KomaFrameFolder::divideFramesCommand(comic.image, comic.doc->shapeController(),
+                                                QPointF(150, 70), QPointF(150, 180), 20, mode);
+}
+}
+
+void KomaFrameFolderTest::testDivideKeepsFolder()
+{
+    ComicDocument comic;
+    KisNodeSP folder = comic.addFrame(QRectF(50, 50, 200, 150), 4);
+    KUndo2Command *divide = divideAtCentre(comic, KomaFrameFolder::DivideMode::KeepFolder);
+    QVERIFY(divide);
+    comic.image->undoAdapter()->addCommand(divide);
+    comic.settle();
+
+    QCOMPARE(KomaFrameFolder::frameFolders(comic.image).size(), 1);
+    QCOMPARE(KomaFrameFolder::panelOutlines(folder).size(), 2);
+    QCOMPARE(comic.pixel(100, 120), QColor(Qt::red));
+    QCOMPARE(comic.pixel(200, 120), QColor(Qt::red));
+    QCOMPARE(comic.pixel(150, 120).alpha(), 0);   // the gutter
+
+    comic.doc->undoStack()->undo();
+    comic.settle();
+    QCOMPARE(KomaFrameFolder::panelOutlines(folder).size(), 1);
+    QCOMPARE(comic.pixel(150, 120), QColor(Qt::red));
+}
+
+void KomaFrameFolderTest::testDivideDuplicatesFolder()
+{
+    ComicDocument comic;
+    comic.addFrame(QRectF(50, 50, 200, 150), 4);
+    comic.image->undoAdapter()->addCommand(divideAtCentre(comic, KomaFrameFolder::DivideMode::DuplicateFolder));
+    comic.settle();
+
+    const QList<KisNodeSP> frames = KomaFrameFolder::frameFolders(comic.image);
+    QCOMPARE(frames.size(), 2);
+    for (KisNodeSP frame : frames) {
+        QCOMPARE(KomaFrameFolder::panelOutlines(frame).size(), 1);
+    }
+    // Both halves show the drawing, which was copied into the new folder.
+    QCOMPARE(comic.pixel(100, 120), QColor(Qt::red));
+    QCOMPARE(comic.pixel(200, 120), QColor(Qt::red));
+    QCOMPARE(comic.pixel(150, 120).alpha(), 0);
+
+    comic.doc->undoStack()->undo();
+    comic.settle();
+    QCOMPARE(KomaFrameFolder::frameFolders(comic.image).size(), 1);
+    QCOMPARE(comic.pixel(150, 120), QColor(Qt::red));
+}
+
+void KomaFrameFolderTest::testDivideMakesEmptyFolder()
+{
+    ComicDocument comic;
+    comic.addFrame(QRectF(50, 50, 200, 150), 4);
+    comic.image->undoAdapter()->addCommand(divideAtCentre(comic, KomaFrameFolder::DivideMode::EmptyFolder));
+    comic.settle();
+
+    QCOMPARE(KomaFrameFolder::frameFolders(comic.image).size(), 2);
+    // One half keeps the drawing, the other is a new empty frame.
+    const bool leftRed = comic.pixel(100, 120) == QColor(Qt::red);
+    const bool rightRed = comic.pixel(200, 120) == QColor(Qt::red);
+    QVERIFY(leftRed != rightRed);
+    QCOMPARE(comic.pixel(150, 120).alpha(), 0);
+}
+
 KISTEST_MAIN(KomaFrameFolderTest)

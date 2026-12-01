@@ -1,0 +1,9 @@
+{
+    "Id": "Comic Frame Tools",
+    "Type": "Service",
+    "X-KDE-Library": "kritacomicframe",
+    "X-KDE-ServiceTypes": [
+        "Krita/Tool"
+    ],
+    "X-Krita-Version": "28"
+}
