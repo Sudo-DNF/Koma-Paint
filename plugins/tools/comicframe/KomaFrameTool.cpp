@@ -6,6 +6,8 @@
 
 #include "KomaFrameTool.h"
 
+#include <comic/KomaPathOutline.h>
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -163,6 +165,7 @@ void KomaFrameTool::beginPrimaryAction(KoPointerEvent *event)
     setMode(KisTool::PAINT_MODE);
     m_dragging = true;
     m_start = m_end = event->point;
+    m_trail = {event->point};
     updatePreview();
 }
 
@@ -173,6 +176,9 @@ void KomaFrameTool::continuePrimaryAction(KoPointerEvent *event)
     }
     m_end = (m_mode == Mode::Divide && (event->modifiers() & Qt::ShiftModifier))
             ? straightened(m_start, event->point) : event->point;
+    if (m_mode == Mode::Pen && QLineF(m_trail.last(), m_end).length() >= canvas()->viewConverter()->viewToDocumentX(2.0)) {
+        m_trail.append(m_end);
+    }
     updatePreview();
 }
 
@@ -187,6 +193,25 @@ void KomaFrameTool::endPrimaryAction(KoPointerEvent *event)
     updatePreview();
 
     const qreal minimum = canvas()->viewConverter()->viewToDocumentX(3.0);
+    if (m_mode == Mode::Pen) {
+        const QVector<QPointF> trail = std::exchange(m_trail, {});
+        QVector<QPointF> corners =
+            KomaPathOutline::simplified(trail, canvas()->viewConverter()->viewToDocumentX(1.5));
+        // A stroke ending near its start closes there, without a stub.
+        if (corners.size() > 3 && QLineF(corners.first(), corners.last()).length()
+                                      <= canvas()->viewConverter()->viewToDocumentX(12.0)) {
+            corners.removeLast();
+        }
+        QPolygonF outline(corners);
+        const QRectF bounds = outline.boundingRect();
+        if (corners.size() >= 3 && bounds.width() > minimum && bounds.height() > minimum) {
+            QPainterPath panel;
+            panel.addPolygon(outline);
+            panel.closeSubpath();
+            addFrame(panel);
+        }
+        return;
+    }
     if (m_mode == Mode::Rectangle) {
         const QRectF rect = snappedRect(m_start, m_end);
         if (rect.width() > minimum && rect.height() > minimum) {
@@ -261,6 +286,7 @@ void KomaFrameTool::cancel()
         setMode(KisTool::HOVER_MODE);
     }
     m_corners.clear();
+    m_trail.clear();
     updatePreview();
 }
 
@@ -314,6 +340,13 @@ QPainterPath KomaFrameTool::previewPath() const
     case Mode::Rectangle:
         if (m_dragging) {
             path.addRect(snappedRect(m_start, m_end));
+        }
+        break;
+    case Mode::Pen:
+        if (m_dragging && m_trail.size() > 1) {
+            QPolygonF line(m_trail);
+            line << m_trail.first();
+            path.addPolygon(line);
         }
         break;
     case Mode::Polyline:
@@ -455,6 +488,11 @@ KomaFrameToolFactory::KomaFrameToolFactory(KomaFrameTool::Mode mode)
         setIconName(koIconNameCStr("tool_comic_panel_cut"));
         setPriority(32);
         break;
+    case KomaFrameTool::Mode::Pen:
+        setToolTip(i18n("Frame Border Pen"));
+        setIconName(koIconNameCStr("tool_frame_pen"));
+        setPriority(33);
+        break;
     }
 }
 
@@ -472,6 +510,8 @@ QString KomaFrameToolFactory::idForMode(KomaFrameTool::Mode mode)
         return QStringLiteral("KomaFramePolyline");
     case KomaFrameTool::Mode::Divide:
         return QStringLiteral("KomaFrameDivide");
+    case KomaFrameTool::Mode::Pen:
+        return QStringLiteral("KomaFramePen");
     }
     return QString();
 }

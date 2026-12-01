@@ -22,6 +22,7 @@ public:
     {
         KoToolRegistry::instance()->add(new KomaFrameToolFactory(KomaFrameTool::Mode::Rectangle));
         KoToolRegistry::instance()->add(new KomaFrameToolFactory(KomaFrameTool::Mode::Polyline));
+        KoToolRegistry::instance()->add(new KomaFrameToolFactory(KomaFrameTool::Mode::Pen));
         KoToolRegistry::instance()->add(new KomaFrameToolFactory(KomaFrameTool::Mode::Divide));
     }
 };

@@ -21,6 +21,7 @@
  *   panel. Edges snap to the canvas, its inner border and nearby panels.
  * - Polyline frame: click the corners of a panel; double-click, press
  *   Enter or click the first corner to finish, Escape to cancel.
+ * - Frame border pen: draw a panel's outline freehand.
  * - Divide frame: drag across panels to divide them, leaving a gutter.
  *   Shift keeps the cut horizontal or vertical.
  *
@@ -34,6 +35,7 @@ public:
         Rectangle,
         Polyline,
         Divide,
+        Pen,
     };
 
     KomaFrameTool(KoCanvasBase *canvas, Mode mode);
@@ -70,6 +72,7 @@ private:
     QPointF m_start;           ///< Document coordinates.
     QPointF m_end;
     QVector<QPointF> m_corners; ///< Polyline corners placed so far.
+    QVector<QPointF> m_trail;   ///< Frame border pen outline so far.
     QRectF m_lastPreview;
 };
 

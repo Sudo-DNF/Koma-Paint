@@ -22,6 +22,16 @@
       <isCheckable>true</isCheckable>
       <statusTip></statusTip>
     </Action>
+    <Action name="KomaFramePen">
+      <icon>tool_frame_pen</icon>
+      <text>Frame Border Pen</text>
+      <whatsThis></whatsThis>
+      <toolTip>Draw the outline of a comic frame freehand</toolTip>
+      <iconText>Frame Border Pen</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
     <Action name="KomaFrameDivide">
       <icon>tool_comic_panel_cut</icon>
       <text>Divide Frame</text>

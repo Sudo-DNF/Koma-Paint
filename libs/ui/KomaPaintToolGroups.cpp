@@ -58,6 +58,7 @@ const QVector<ToolGroup> &toolGroups()
          i18nc("Sub tool group", "Frame Border"),
          {QStringLiteral("KomaFrameRectangle"),
           QStringLiteral("KomaFramePolyline"),
+          QStringLiteral("KomaFramePen"),
           QStringLiteral("KomaFrameDivide"),
           QStringLiteral("KritaShape/KisToolKnife")}},
         {QStringLiteral("balloon"),
