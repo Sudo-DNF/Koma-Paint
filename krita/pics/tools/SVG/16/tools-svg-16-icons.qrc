@@ -11,6 +11,14 @@
         <file>dark_krita_tool_color_fill.svg</file>
         <file>dark_krita_tool_color_sampler.svg</file>
         <file>dark_krita_tool_dyna.svg</file>
+        <file>dark_tool_balloon_ellipse.svg</file>
+        <file>dark_tool_balloon_rounded.svg</file>
+        <file>dark_tool_balloon_pen.svg</file>
+        <file>dark_tool_balloon_tail.svg</file>
+        <file>light_tool_balloon_ellipse.svg</file>
+        <file>light_tool_balloon_rounded.svg</file>
+        <file>light_tool_balloon_pen.svg</file>
+        <file>light_tool_balloon_tail.svg</file>
         <file>dark_krita_tool_ellipse.svg</file>
         <file>dark_krita_tool_freehand.svg</file>
         <file>dark_krita_tool_freehandvector.svg</file>

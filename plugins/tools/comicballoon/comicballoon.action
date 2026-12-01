@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ActionCollection version="2" name="Tools">
+  <Actions category="tool-shortcuts">
+    <text>Balloon</text>
+    <Action name="KomaBalloonEllipse">
+      <icon>tool_balloon_ellipse</icon>
+      <text>Ellipse Balloon</text>
+      <whatsThis></whatsThis>
+      <toolTip>Drag to draw an elliptical speech balloon</toolTip>
+      <iconText>Ellipse Balloon</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KomaBalloonRounded">
+      <icon>tool_balloon_rounded</icon>
+      <text>Rounded Balloon</text>
+      <whatsThis></whatsThis>
+      <toolTip>Drag to draw a rounded speech balloon</toolTip>
+      <iconText>Rounded Balloon</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KomaBalloonPen">
+      <icon>tool_balloon_pen</icon>
+      <text>Balloon Pen</text>
+      <whatsThis></whatsThis>
+      <toolTip>Draw the outline of a speech balloon freehand</toolTip>
+      <iconText>Balloon Pen</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+    <Action name="KomaBalloonTail">
+      <icon>tool_balloon_tail</icon>
+      <text>Balloon Tail</text>
+      <whatsThis></whatsThis>
+      <toolTip>Drag from inside a balloon to give it a tail</toolTip>
+      <iconText>Balloon Tail</iconText>
+      <shortcut></shortcut>
+      <isCheckable>true</isCheckable>
+      <statusTip></statusTip>
+    </Action>
+  </Actions>
+</ActionCollection>

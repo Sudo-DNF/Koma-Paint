@@ -26,6 +26,7 @@
 #include "KoSvgTextPathInfoChangeCommand.h"
 #include "kis_global.h"
 #include "kis_shape_layer.h"
+#include <KomaComicNodeRoles.h>
 #include "kundo2command.h"
 #include <KoColorDisplayRendererInterface.h>
 
@@ -95,6 +96,20 @@ KUndo2Command *SvgCreateTextStrategy::createCommand()
     } else {
         // We explicitely remove the inline size, because it could've been inside the properties by a different method.
         properties.removeProperty(KoSvgTextProperties::InlineSizeId);
+    }
+    // Text typed into a speech balloon is centred in it, with some room
+    // left around it, as comic balloons are lettered.
+    const KisShapeLayer *flowLayer = m_flowShape ? dynamic_cast<KisShapeLayer*>(m_flowShape->parent()) : nullptr;
+    const bool inBalloon = KomaComicNodeRoles::role(flowLayer) == KomaComicNodeRoles::Role::BalloonLayer;
+    if (inBalloon) {
+        properties.setProperty(KoSvgTextProperties::TextAlignAllId, KoSvgText::AlignCenter);
+        properties.setProperty(KoSvgTextProperties::AlignContentId, true);
+        if (!properties.hasProperty(KoSvgTextProperties::ShapePaddingId)) {
+            const QRectF bounds = m_flowShape->boundingRect();
+            const qreal padding = 0.12 * qMin(bounds.width(), bounds.height());
+            properties.setProperty(KoSvgTextProperties::ShapePaddingId,
+                                   QVariant::fromValue(KoSvgText::CssLengthPercentage(padding)));
+        }
     }
     if (writingMode != KoSvgText::HorizontalTB) {
         properties.setProperty(KoSvgTextProperties::TextOrientationId, KoSvgText::OrientationUpright);
@@ -168,7 +183,9 @@ KUndo2Command *SvgCreateTextStrategy::createCommand()
 
         KoPathShape *path = dynamic_cast<KoPathShape*>(m_flowShape);
         KoPathSegment segment;
-        if(path) {
+        // Clicking a balloon's outline letters the balloon too, rather than
+        // putting text on the outline.
+        if (path && !inBalloon) {
             segment = path->segmentAtPoint(m_dragStart, tool->handleGrabRect(m_dragStart));
         }
         if (segment.isValid()) {

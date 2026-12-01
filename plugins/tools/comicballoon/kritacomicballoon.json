@@ -1,0 +1,9 @@
+{
+    "Id": "Comic Balloon Tools",
+    "Type": "Service",
+    "X-KDE-Library": "kritacomicballoon",
+    "X-KDE-ServiceTypes": [
+        "Krita/Tool"
+    ],
+    "X-Krita-Version": "28"
+}
