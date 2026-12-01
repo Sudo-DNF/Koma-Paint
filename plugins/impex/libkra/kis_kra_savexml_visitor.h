@@ -15,6 +15,8 @@
 #include "kis_types.h"
 #include "kritalibkra_export.h"
 
+class KisBaseNode;
+
 class KRITALIBKRA_EXPORT KisSaveXmlVisitor : public KisNodeVisitor
 {
 public:
@@ -64,6 +66,7 @@ private:
 
     void saveLayer(QDomElement & el, const QString & layerType, const KisLayer * layer);
     void saveMask(QDomElement & el, const QString & maskType, const KisMaskSP mask);
+    void saveComicRole(QDomElement &el, const KisBaseNode *node);
     bool saveMasks(KisNode * node, QDomElement & layerElement);
     void saveNodeKeyframes(const KisNode *node, QString filename, QDomElement& el);
 

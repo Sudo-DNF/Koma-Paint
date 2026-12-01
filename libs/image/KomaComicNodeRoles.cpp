@@ -1,0 +1,100 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Koma Paint contributors
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "KomaComicNodeRoles.h"
+
+#include <KoProperties.h>
+
+#include "kis_base_node.h"
+#include "kis_node.h"
+
+namespace KomaComicNodeRoles
+{
+
+QString propertyName()
+{
+    return QStringLiteral("komapaint-comic-role");
+}
+
+QString roleName(Role role)
+{
+    switch (role) {
+    case Role::None:
+        return QString();
+    case Role::Frame:
+        return QStringLiteral("frame");
+    case Role::FrameBorder:
+        return QStringLiteral("frame-border");
+    case Role::FrameMask:
+        return QStringLiteral("frame-mask");
+    case Role::BalloonLayer:
+        return QStringLiteral("balloon-layer");
+    }
+    return QString();
+}
+
+Role roleFromName(const QString &name)
+{
+    for (Role role : {Role::Frame, Role::FrameBorder, Role::FrameMask, Role::BalloonLayer}) {
+        if (name == roleName(role)) {
+            return role;
+        }
+    }
+    return Role::None;
+}
+
+Role role(const KisBaseNode *node)
+{
+    return node ? roleFromName(node->nodeProperties().stringProperty(propertyName())) : Role::None;
+}
+
+void setRole(KisBaseNode *node, Role role)
+{
+    if (!node || KomaComicNodeRoles::role(node) == role) {
+        return;
+    }
+    node->setNodeProperty(propertyName(), roleName(role));
+}
+
+namespace
+{
+KisNodeSP childWithRole(KisNodeSP frame, Role wanted)
+{
+    if (role(frame.data()) != Role::Frame) {
+        return KisNodeSP();
+    }
+    for (KisNodeSP child = frame->firstChild(); child; child = child->nextSibling()) {
+        if (role(child.data()) == wanted) {
+            return child;
+        }
+    }
+    return KisNodeSP();
+}
+}
+
+KisNodeSP frameBorderLayer(KisNodeSP frame)
+{
+    return childWithRole(frame, Role::FrameBorder);
+}
+
+KisNodeSP frameClipMask(KisNodeSP frame)
+{
+    return childWithRole(frame, Role::FrameMask);
+}
+
+KisNodeSP owningFrame(KisNodeSP node)
+{
+    if (!node) {
+        return KisNodeSP();
+    }
+    const Role nodeRole = role(node.data());
+    if (nodeRole != Role::FrameBorder && nodeRole != Role::FrameMask) {
+        return KisNodeSP();
+    }
+    KisNodeSP parent = node->parent();
+    return role(parent.data()) == Role::Frame ? parent : KisNodeSP();
+}
+
+}

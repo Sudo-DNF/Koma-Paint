@@ -27,6 +27,7 @@
 #include <kis_group_layer.h>
 #include <kis_image.h>
 #include <kis_layer.h>
+#include <KomaComicNodeRoles.h>
 #include <kis_paint_device.h>
 #include <kis_paint_layer.h>
 #include <kis_selection_mask.h>
@@ -352,6 +353,10 @@ void KisSaveXmlVisitor::loadLayerAttributes(const QDomElement &el, KisLayer *lay
         layer->setDraft(el.attribute(DRAFT_LAYER).toInt());
     }
 
+    if (el.hasAttribute(COMIC_ROLE)) {
+        KomaComicNodeRoles::setRole(layer, KomaComicNodeRoles::roleFromName(el.attribute(COMIC_ROLE)));
+    }
+
     if (el.hasAttribute(LAYER_STYLE_UUID)) {
         QString uuidString = el.attribute(LAYER_STYLE_UUID);
         QUuid uuid(uuidString);
@@ -400,6 +405,7 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
     if (layer->isDraft()) {
         el.setAttribute(DRAFT_LAYER, 1);
     }
+    saveComicRole(el, layer);
 
     if(layerType == SHAPE_LAYER) {
         const KisShapeLayer *shapeLayer = static_cast<const KisShapeLayer*>(layer);
@@ -427,6 +433,14 @@ void KisSaveXmlVisitor::saveLayer(QDomElement & el, const QString & layerType, c
             << " with filename " << LAYER + QString::number(m_count);
 }
 
+void KisSaveXmlVisitor::saveComicRole(QDomElement &el, const KisBaseNode *node)
+{
+    const QString role = KomaComicNodeRoles::roleName(KomaComicNodeRoles::role(node));
+    if (!role.isEmpty()) {
+        el.setAttribute(COMIC_ROLE, role);
+    }
+}
+
 void KisSaveXmlVisitor::saveMask(QDomElement & el, const QString & maskType, const KisMaskSP mask)
 {
     QString filename = MASK + QString::number(m_count);
@@ -441,6 +455,7 @@ void KisSaveXmlVisitor::saveMask(QDomElement & el, const QString & maskType, con
     el.setAttribute(UUID, mask->uuid().toString());
     el.setAttribute(COLOR_LABEL, mask->colorLabelIndex());
     el.setAttribute(VISIBLE_IN_TIMELINE, mask->isPinnedToTimeline());
+    saveComicRole(el, mask.data());
 
     if (maskType == SELECTION_MASK) {
         el.setAttribute(ACTIVE, mask->nodeProperties().boolProperty("active"));

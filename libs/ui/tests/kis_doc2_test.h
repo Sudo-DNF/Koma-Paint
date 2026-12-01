@@ -17,6 +17,7 @@ private Q_SLOTS:
     void initTestCase();
     void testOpenImageTwiceInSameDoc();
     void testSyncExportLeavesOutDraftLayers();
+    void testComicRolesRoundTrip();
 };
 
 #endif /* KIS_DOC2_TEST_H */

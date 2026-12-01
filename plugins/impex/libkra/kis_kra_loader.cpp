@@ -48,6 +48,7 @@
 #include <kis_group_layer.h>
 #include <kis_image.h>
 #include <kis_layer.h>
+#include <KomaComicNodeRoles.h>
 #include <kis_name_server.h>
 #include <kis_paint_layer.h>
 #include <kis_selection.h>
@@ -1033,6 +1034,7 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
     if (KisLayer *layer = qobject_cast<KisLayer*>(node.data())) {
         layer->setDraft(element.attribute(DRAFT_LAYER, "0") != "0");
     }
+    KomaComicNodeRoles::setRole(node.data(), KomaComicNodeRoles::roleFromName(element.attribute(COMIC_ROLE)));
 
     if (node->inherits("KisLayer") || node->inherits("KisColorizeMask")) {
         QString compositeOpName = element.attribute(COMPOSITE_OP, "normal");
