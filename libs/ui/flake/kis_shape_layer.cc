@@ -358,12 +358,25 @@ KisLayerSP KisShapeLayer::tryCreateInternallyMergedLayerFromMutipleLayers(QList<
     Q_FOREACH(KisLayerSP layer, layers) {
         KisShapeLayer *shapeLayer = dynamic_cast<KisShapeLayer*>(layer.data());
         if (!shapeLayer) return nullptr;
+        // Layers that blend differently can only keep their look merged as
+        // pixels. A different opacity is kept on the merged shapes below.
+        if (layer->compositeOpId() != compositeOpId()
+            || layer->channelFlags() != channelFlags()
+            || layer->layerStyle() || this->layerStyle()) {
+            return nullptr;
+        }
 
         shapeLayers << shapeLayer;
     }
 
+    bool sameOpacity = true;
+    Q_FOREACH(KisShapeLayer *layer, shapeLayers) {
+        sameOpacity &= layer->opacity() == shapeLayers.first()->opacity();
+    }
+
     QList<KoShape*> allShapes;
     QList<KoShapeReorderCommand::IndexedShape> allIndexedShapes;
+    QHash<KoShape*, qreal> layerOpacity;
     Q_FOREACH(KisShapeLayer *layer, shapeLayers) {
         QList<KoShape*> shapes = layer->shapes();
         std::sort(shapes.begin(), shapes.end(), KoShape::compareShapeZIndex);
@@ -371,6 +384,7 @@ KisLayerSP KisShapeLayer::tryCreateInternallyMergedLayerFromMutipleLayers(QList<
         Q_FOREACH(KoShape *shape, shapes) {
             allShapes << shape;
             allIndexedShapes << shape;
+            layerOpacity.insert(shape, layer->opacity() / qreal(OPACITY_OPAQUE_U8));
         }
     }
 
@@ -379,14 +393,27 @@ KisLayerSP KisShapeLayer::tryCreateInternallyMergedLayerFromMutipleLayers(QList<
     KoShapeReorderCommand cmd(allIndexedShapes);
     cmd.redo();
 
-    KisLayerSP newLayer = new KisShapeLayer(*this, allShapes);
+    KisShapeLayer *mergedLayer = new KisShapeLayer(*this, allShapes);
+    KisLayerSP newLayer = mergedLayer;
+
+    if (!sameOpacity) {
+        // The layers' opacities differ, so the merged layer is opaque and
+        // each shape keeps the opacity its layer gave it.
+        mergedLayer->setOpacity(OPACITY_OPAQUE_U8);
+        const QList<KoShape*> merged = mergedLayer->shapes();
+        KIS_SAFE_ASSERT_RECOVER_NOOP(merged.size() == allShapes.size());
+        for (int i = 0; i < merged.size() && i < allShapes.size(); ++i) {
+            const qreal opacity = (1.0 - allShapes[i]->transparency()) * layerOpacity.value(allShapes[i], 1.0);
+            merged[i]->setTransparency(1.0 - opacity);
+        }
+    }
 
     newLayer->setCompositeOpId(this->compositeOpId());
     if (!this->channelFlags().isEmpty()) {
         newLayer->setChannelFlags(this->channelFlags());
     }
 
-    newLayer->setCompositeOpId(this->compositeOpId());
+    newLayer->setName(layers.first()->name());
     newLayer->setPinnedToTimeline(this->isPinnedToTimeline());
     newLayer->setColorLabelIndex(this->colorLabelIndex());
 
