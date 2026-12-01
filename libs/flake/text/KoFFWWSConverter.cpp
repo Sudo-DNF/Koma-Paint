@@ -13,6 +13,11 @@
 #include FT_TRUETYPE_TABLES_H
 
 #include <QFileInfo>
+#include <QHash>
+#include <QPair>
+#include <QSet>
+
+#include <limits>
 
 
 /**
@@ -255,6 +260,44 @@ struct KoFFWWSConverter::Private {
      * if it cannot match the wws name. Similarly, if a full font name (yes, that exists too) has been used, this will be prioritized).
      */
     KisForest<FontFamilyNode> fontFamilyCollection;
+
+    using ChildIt = KisForest<FontFamilyNode>::child_iterator;
+
+    /**
+     * Indexes kept while fonts are added, so adding each font does not
+     * search every font added before it. They are dropped once the
+     * collection is sorted, which moves and removes nodes; lookups then
+     * search the collection again.
+     */
+    bool indexed {true};
+    /// The files and face indexes added.
+    QSet<QPair<QString, int>> files;
+    /// The node holding each added file, until the collection is sorted.
+    QHash<QPair<QString, int>, ChildIt> fileNodes;
+    /// The first top-level node with each name, with its position among them.
+    QHash<QString, QPair<int, ChildIt>> topLevelByName;
+    int topLevelCount {0};
+    /// Locales by language tag, as fonts list many of the same languages.
+    QHash<QString, QLocale> locales;
+
+    ChildIt insertTopLevel(const FontFamilyNode &node)
+    {
+        ChildIt it = fontFamilyCollection.insert(fontFamilyCollection.childEnd(), node);
+        if (indexed && !topLevelByName.contains(node.fontFamily)) {
+            topLevelByName.insert(node.fontFamily, {topLevelCount, it});
+        }
+        topLevelCount++;
+        return it;
+    }
+
+    ChildIt insertFile(ChildIt parentEnd, const FontFamilyNode &node)
+    {
+        ChildIt it = fontFamilyCollection.insert(parentEnd, node);
+        if (indexed) {
+            fileNodes.insert({node.fileName, node.fileIndex}, it);
+        }
+        return it;
+    }
 };
 
 KoFFWWSConverter::KoFFWWSConverter()
@@ -323,7 +366,11 @@ bool KoFFWWSConverter::addFontFromPattern(const FcPattern *pattern, FT_LibrarySP
         QString lang = QString::fromUtf8(reinterpret_cast<char *>(langString));
         QList<QLocale> languages;
         while (!lang.isEmpty()) {
-            languages.append(QLocale(lang));
+            auto locale = d->locales.constFind(lang);
+            if (locale == d->locales.constEnd()) {
+                locale = d->locales.insert(lang, QLocale(lang));
+            }
+            languages.append(*locale);
 
             langString = FcStrListNext(list);
             lang = QString::fromUtf8(reinterpret_cast<char *>(langString));
@@ -344,9 +391,15 @@ bool KoFFWWSConverter::addFontFromFile(const QString &filename, const int index,
     FontFamilyNode fontFamily;
     fontFamily.fileName = filename;
     fontFamily.fileIndex = index;
-    for (auto it = d->fontFamilyCollection.begin(); it != d->fontFamilyCollection.end(); it++) {
-        if (it->fileName == fontFamily.fileName && it->fileIndex == fontFamily.fileIndex) {
+    if (d->indexed) {
+        if (d->files.contains({filename, index})) {
             return true;
+        }
+    } else {
+        for (auto it = d->fontFamilyCollection.begin(); it != d->fontFamilyCollection.end(); it++) {
+            if (it->fileName == fontFamily.fileName && it->fileIndex == fontFamily.fileIndex) {
+                return true;
+            }
         }
     }
 
@@ -574,16 +627,36 @@ bool KoFFWWSConverter::addFontFromFile(const QString &filename, const int index,
     wwsFamily.type = fontFamily.type;
     typographicFamily.type = typographicFamily.type;
 
+    d->files.insert({filename, index});
     if (typographicFamily.fontFamily.isEmpty() && fontFamily.fontFamily.isEmpty()) {
-        d->fontFamilyCollection.insert(d->fontFamilyCollection.childEnd(), fontFamily);
+        const auto node = d->insertTopLevel(fontFamily);
+        if (d->indexed) {
+            d->fileNodes.insert({filename, index}, node);
+        }
     } else {
-        // find potential typographic family
-        auto it = d->fontFamilyCollection.childBegin();
-        for (; it != d->fontFamilyCollection.childEnd(); it++) {
-            if (!typographicFamily.fontFamily.isEmpty() && it->fontFamily == typographicFamily.fontFamily) {
-                break;
-            } else if (it->fontFamily == fontFamily.fontFamily) {
-                break;
+        // find potential typographic family: the first top-level family
+        // named like either the typographic or the font family.
+        auto it = d->fontFamilyCollection.childEnd();
+        if (d->indexed) {
+            int first = std::numeric_limits<int>::max();
+            if (!typographicFamily.fontFamily.isEmpty()) {
+                const auto typographic = d->topLevelByName.constFind(typographicFamily.fontFamily);
+                if (typographic != d->topLevelByName.constEnd()) {
+                    first = typographic->first;
+                    it = typographic->second;
+                }
+            }
+            const auto family = d->topLevelByName.constFind(fontFamily.fontFamily);
+            if (family != d->topLevelByName.constEnd() && family->first < first) {
+                it = family->second;
+            }
+        } else {
+            for (it = d->fontFamilyCollection.childBegin(); it != d->fontFamilyCollection.childEnd(); it++) {
+                if (!typographicFamily.fontFamily.isEmpty() && it->fontFamily == typographicFamily.fontFamily) {
+                    break;
+                } else if (it->fontFamily == fontFamily.fontFamily) {
+                    break;
+                }
             }
         }
         if (it != d->fontFamilyCollection.childEnd()) {
@@ -596,10 +669,10 @@ bool KoFFWWSConverter::addFontFromFile(const QString &filename, const int index,
                     }
                 }
                 if (wws != childEnd(it)) {
-                    d->fontFamilyCollection.insert(childEnd(wws), fontFamily);
+                    d->insertFile(childEnd(wws), fontFamily);
                 } else {
                     auto wwsNew = d->fontFamilyCollection.insert(childEnd(it), wwsFamily);
-                    d->fontFamilyCollection.insert(childEnd(wwsNew), fontFamily);
+                    d->insertFile(childEnd(wwsNew), fontFamily);
                 }
             } else if (!fontFamily.pixelSizes.isEmpty()) {
                 // sort any pixel sizes into the appropriate family.
@@ -616,19 +689,19 @@ bool KoFFWWSConverter::addFontFromFile(const QString &filename, const int index,
                     }
                 }
                 if (pixel == childEnd(it)) {
-                    d->fontFamilyCollection.insert(childEnd(it), fontFamily);
+                    d->insertFile(childEnd(it), fontFamily);
                 }
 
             } else {
-                d->fontFamilyCollection.insert(childEnd(it), fontFamily);
+                d->insertFile(childEnd(it), fontFamily);
             }
         } else {
-            auto typographic = d->fontFamilyCollection.insert(d->fontFamilyCollection.childEnd(), typographicFamily);
+            auto typographic = d->insertTopLevel(typographicFamily);
             if (!wwsFamily.fontFamily.isEmpty()) {
                 auto wwsNew = d->fontFamilyCollection.insert(childEnd(typographic), wwsFamily);
-                d->fontFamilyCollection.insert(childEnd(wwsNew), fontFamily);
+                d->insertFile(childEnd(wwsNew), fontFamily);
             } else {
-                d->fontFamilyCollection.insert(childEnd(typographic), fontFamily);
+                d->insertFile(childEnd(typographic), fontFamily);
             }
         }
     }
@@ -638,28 +711,44 @@ bool KoFFWWSConverter::addFontFromFile(const QString &filename, const int index,
 #include <KoWritingSystemUtils.h>
 void KoFFWWSConverter::addSupportedLanguagesByFile(const QString &filename, const int index, const QList<QLocale> &supportedLanguages, FcCharSet *set)
 {
-    auto it = d->fontFamilyCollection.depthFirstTailBegin();
-    for (; it!= d->fontFamilyCollection.depthFirstTailEnd(); it++) {
-        if (it->fileName == filename && it->fileIndex == index) {
-            break;
+    FontFamilyNode *node = nullptr;
+    if (d->indexed) {
+        const auto found = d->fileNodes.constFind({filename, index});
+        if (found != d->fileNodes.constEnd()) {
+            node = &*found.value();
+        }
+    } else {
+        for (auto it = d->fontFamilyCollection.depthFirstTailBegin(); it != d->fontFamilyCollection.depthFirstTailEnd(); it++) {
+            if (it->fileName == filename && it->fileIndex == index) {
+                node = &*it;
+                break;
+            }
         }
     }
-    if (it != d->fontFamilyCollection.depthFirstTailEnd()) {
-        it->supportedLanguages = supportedLanguages;
+    if (node) {
+        node->supportedLanguages = supportedLanguages;
 
-        QMap<QString, QString> samples = KoWritingSystemUtils::samples();
+        // The samples are the same for every font, so they are worked out once.
+        static const QList<QPair<QString, QVector<uint>>> samples = [] {
+            QList<QPair<QString, QVector<uint>>> result;
+            const QMap<QString, QString> all = KoWritingSystemUtils::samples();
+            for (auto sample = all.constBegin(); sample != all.constEnd(); ++sample) {
+                result.append({sample.key(), sample.key().toUcs4()});
+            }
+            return result;
+        }();
+        static const QMap<QString, QString> tags = KoWritingSystemUtils::samples();
 
-        for (int i = 0; i < samples.size(); i++) {
-            QString sample = samples.keys().at(i);
+        for (const QPair<QString, QVector<uint>> &sample : samples) {
             bool matching = true;
-            Q_FOREACH (uint unicode, sample.toUcs4()) {
+            for (uint unicode : sample.second) {
                 if (!FcCharSetHasChar(set, unicode)) {
                     matching = false;
                     break;
                 }
             }
             if (matching) {
-                it->sampleStrings.insert(samples.value(sample), sample);
+                node->sampleStrings.insert(tags.value(sample.first), sample.first);
             }
         }
     }
@@ -667,6 +756,12 @@ void KoFFWWSConverter::addSupportedLanguagesByFile(const QString &filename, cons
 
 void KoFFWWSConverter::sortIntoWWSFamilies()
 {
+    // Sorting moves and removes nodes, so the indexes kept while adding
+    // fonts would point at the wrong ones.
+    d->indexed = false;
+    d->fileNodes.clear();
+    d->topLevelByName.clear();
+
     QStringList wwsNames;
     QStringList wwsNamesDuplicates;
     // Some font families have predefined wws families, others don't. This function sorts out everything so that each font file has
@@ -935,7 +1030,7 @@ void KoFFWWSConverter::addGenericFamily(const QString &name)
     QString tag = KoWritingSystemUtils::sampleTagForQLocale(QLocale(QLocale::English));
     fontFamily.sampleStrings.insert(tag, KoWritingSystemUtils::samples().key(tag));
 
-    auto typographic = d->fontFamilyCollection.insert(d->fontFamilyCollection.childEnd(), typographicFamily);
+    auto typographic = d->insertTopLevel(typographicFamily);
     d->fontFamilyCollection.insert(childEnd(typographic), fontFamily);
 }
 
