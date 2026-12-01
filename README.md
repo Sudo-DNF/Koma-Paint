@@ -8,7 +8,7 @@ Koma Paint is based on [Krita](https://krita.org) and keeps its painting engine,
 
 Development used AI coding assistants; the app itself contains no generative AI features. Its only MCP support is an opt-in developer plugin for automated testing, off by default.
 
-**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
+**Contents:** [Why make this?](#why-make-this) · [Made with Koma Paint](#made-with-koma-paint) · [The workspace](#the-workspace) · [Features](#features) · [Vector lineart](#vector-lineart) · [Comic frames and balloons](#comic-frames-and-balloons) · [Working with Krita](#working-with-krita) · [Status](#status) · [Building](#building) · [Testing and debugging with MCP](#testing-and-debugging-with-mcp) · [Licence](#licence)
 
 ## Why make this?
 
@@ -138,15 +138,39 @@ On a vector layer, a brush tool draws editable ink lines instead of pixels. Each
 
 Lineart lines are saved in `.kra` files and export to SVG as ordinary filled paths.
 
+## Comic frames and balloons
+
+![A comic page with three framed panels divided by gutters, a speech balloon whose curved tail crosses out of the top left panel, and a rounded balloon in the bottom panel, with the Balloon tools in the Sub Tool panel](screenshots/comic-frames-balloons.png)
+
+**Frame border folders.** A frame border folder is a layer folder whose layers only show inside its panel, with a border line around it. Draw anything in the folder and it stays inside the frame.
+
+- **Layer → New → Add Frame Border Folder** frames the whole canvas inside a margin. You choose the border width, colour and margin.
+- The **Frame Border** tool group:
+  - **Rectangle Frame:** drag to add a frame. Its edges snap to the canvas, the inner border and other panels, or one gutter away from them.
+  - **Polyline Frame:** click the panel's corners. Double-click, press Enter or click the first corner to finish.
+  - **Divide Frame:** drag across panels to split them, leaving a gutter. Hold Shift for a straight cut. The tool options set the horizontal and vertical gutters and what the new panel gets: a copy of the folder and its layers, a new empty folder, or the same folder.
+  - **Comic Panel Editing Tool:** Krita's knife, for cutting and joining panels.
+- To reshape a frame, select its folder and use the Object tool. Move the panel, drag its points, or change its border; the layers inside stay where they are.
+
+**Speech balloons.** The **Balloon** tool group:
+
+- **Ellipse Balloon** and **Rounded Balloon:** drag to draw a balloon. Hold Shift for a circle or square.
+- **Balloon Pen:** draw a balloon's outline freehand.
+- **Balloon Tail:** drag from inside a balloon to where the tail points. Tails can be straight or curved and are joined to the balloon's outline.
+
+Balloons go on a balloon layer, which is created above the current layer (above a frame folder rather than inside it, so balloons can cross panel borders). Line width, line colour and fill colour are in the tool options.
+
+To letter a balloon, click inside it with the Text tool and type. The text is centred across and down inside the balloon, with room around it, and wraps to the balloon's shape.
+
 ## Working with Krita
 
-- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers.
+- **Files.** Documents are saved in Krita's `.kra` format and open in both applications. Draft layers are a Koma Paint addition; Krita keeps them as normal layers. In Krita, a frame border folder opens as a group with a vector transparency mask, and balloons as vector shapes with text inside.
 - **Settings and resources** are shared with Krita's locations (`kritarc` and the Krita resource folder). The first time Koma Paint starts, it switches to its own theme, workspace and controls.
 - **Learning.** Koma Paint uses Krita's painting engine, so most of the [Krita manual](https://docs.krita.org/en/user_manual.html) applies. That covers brushes, layers, filters, selections and animation.
 
 ## Status
 
-Koma Paint is in active development. The workspace, Sub Tool panel, layers, colour mixing, Quick Access and vector lineart described above are available now.
+Koma Paint is in active development. The workspace, Sub Tool panel, layers, colour mixing, Quick Access, vector lineart, frame border folders and speech balloons described above are available now.
 
 Vector lineart is arriving in steps. **Next:** pinch and redraw tools, snapping to control points, erasing across all vector layers, and converting raster lineart to vector.
 
