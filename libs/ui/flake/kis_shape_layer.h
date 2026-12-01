@@ -202,6 +202,13 @@ Q_SIGNALS:
     void selectionChanged();
     void currentLayerChanged(const KoShapeLayer *layer);
 
+    /**
+     * A shape was added to or removed from the layer, or a shape on it
+     * changed its geometry, stroke, fill or content. Emitted from the
+     * thread that made the change.
+     */
+    void sigShapesChanged();
+
 Q_SIGNALS:
     /**
      * A signal + slot to synchronize UI and image

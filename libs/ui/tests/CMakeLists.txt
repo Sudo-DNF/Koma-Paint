@@ -24,6 +24,7 @@ kis_add_tests(
     KisSurfaceColorSpaceWrapperTest.cpp
     KisInputProfileManagerTest.cpp
     KomaLineartShapeTest.cpp
+    KomaFrameFolderTest.cpp
     KomaStudioHomeStoreTest.cpp
     KomaSubToolGroupPinsTest.cpp
     KomaLineartBenchmark.cpp

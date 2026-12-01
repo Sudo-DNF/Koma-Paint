@@ -91,6 +91,7 @@ public:
             child->applyAbsoluteTransformation(parentTransform.inverted());
         }
         child->setResolution(m_xRes, m_yRes);
+        Q_EMIT q->sigShapesChanged();
     }
 
     void remove(KoShape *child) override {
@@ -101,6 +102,22 @@ public:
         }
 
         SimpleShapeContainerModel::remove(child);
+        Q_EMIT q->sigShapesChanged();
+    }
+
+    void childChanged(KoShape *child, KoShape::ChangeType type) override {
+        SimpleShapeContainerModel::childChanged(child, type);
+        switch (type) {
+        case KoShape::KeepAspectRatioChange:
+        case KoShape::ParentChanged:
+        case KoShape::Deleted:
+        case KoShape::ConnectionPointChanged:
+        case KoShape::GeometryProtectedChanged:
+            // Nothing a viewer of the layer's shapes would see.
+            return;
+        default:
+            Q_EMIT q->sigShapesChanged();
+        }
     }
 
     bool setResolution(qreal xRes, qreal yRes) {
