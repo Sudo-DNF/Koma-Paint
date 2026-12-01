@@ -252,7 +252,7 @@ KUndo2Command *addBalloonCommand(KisImageSP image, KoShapeControllerBase *shapeC
     }
 
     KisShapeLayerSP layer = new KisShapeLayer(shapeController, image,
-                                              image->nextLayerName(i18nc("Comic balloon layer", "Balloon")),
+                                              nextLayerName(image->root(), i18nc("Comic balloon layer", "Balloon")),
                                               OPACITY_OPAQUE_U8);
     setRole(layer.data(), Role::BalloonLayer);
 

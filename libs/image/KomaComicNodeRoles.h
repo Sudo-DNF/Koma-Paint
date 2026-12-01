@@ -52,6 +52,12 @@ KRITAIMAGE_EXPORT Role roleFromName(const QString &name);
 KRITAIMAGE_EXPORT Role role(const KisBaseNode *node);
 KRITAIMAGE_EXPORT void setRole(KisBaseNode *node, Role role);
 
+/**
+ * A name for a new comic layer: @p baseName followed by the lowest number
+ * no layer under @p root uses yet, such as "Balloon 2".
+ */
+KRITAIMAGE_EXPORT QString nextLayerName(KisNodeSP root, const QString &baseName);
+
 /// The frame border layer of the frame folder @p frame, if it has one.
 KRITAIMAGE_EXPORT KisNodeSP frameBorderLayer(KisNodeSP frame);
 /// The clip mask of the frame folder @p frame, if it has one.

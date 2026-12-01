@@ -80,6 +80,7 @@ void KomaBalloonTest::testBalloonLayerIsMadeOnce()
     d.image->waitForDone();
     QVERIFY(layer);
     QCOMPARE(KomaComicNodeRoles::role(layer.data()), KomaComicNodeRoles::Role::BalloonLayer);
+    QCOMPARE(layer->name(), QStringLiteral("Balloon 1"));
     QCOMPARE(layer->parent(), d.image->root());
 
     // A second balloon drawn on that layer goes on it.

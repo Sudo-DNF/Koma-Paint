@@ -8,7 +8,10 @@
 #include <KoProperties.h>
 
 #include "kis_base_node.h"
+#include "kis_layer_utils.h"
 #include "kis_node.h"
+
+#include <QSet>
 
 namespace KomaComicNodeRoles
 {
@@ -63,6 +66,20 @@ void setRole(KisBaseNode *node, Role role)
         return;
     }
     node->setNodeProperty(propertyName(), roleName(role));
+}
+
+QString nextLayerName(KisNodeSP root, const QString &baseName)
+{
+    QSet<QString> names;
+    KisLayerUtils::recursiveApplyNodes(root, [&names](KisNodeSP node) {
+        names.insert(node->name());
+    });
+    for (int number = 1;; ++number) {
+        const QString name = QStringLiteral("%1 %2").arg(baseName).arg(number);
+        if (!names.contains(name)) {
+            return name;
+        }
+    }
 }
 
 namespace
