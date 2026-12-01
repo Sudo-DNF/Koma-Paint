@@ -59,6 +59,8 @@
 
 #include "kis_config.h"
 #include "comic/KomaFrameFolder.h"
+#include "comic/KomaTone.h"
+#include "comic/KomaToneDialog.h"
 #include <KomaComicNodeRoles.h>
 #include "comic/KomaNewFrameFolderDialog.h"
 #include <kis_undo_adapter.h>
@@ -175,6 +177,9 @@ void KisLayerManager::setup(KisActionManager* actionManager)
     action = actionManager->createAction("purge_unused_image_data");
     connect(action, SIGNAL(triggered()), this, SLOT(purgeUnusedImageData()));
 
+    action = actionManager->createAction("komapaint_tone_effect");
+    connect(action, SIGNAL(triggered()), this, SLOT(toneEffect()));
+
     m_layerStyle  = actionManager->createAction("layer_style");
     connect(m_layerStyle, SIGNAL(triggered()), this, SLOT(layerStyle()));
 
@@ -258,6 +263,11 @@ void KisLayerManager::layerProperties()
     const bool multipleLayersSelected = selectedNodes.size() > 1;
 
     if (!m_view->nodeManager()->canModifyLayers(selectedNodes)) return;
+
+    if (KomaTone::isToneLayer(layer) && !multipleLayersSelected) {
+        toneLayerProperties(layer);
+        return;
+    }
 
     KisAdjustmentLayerSP adjustmentLayer = KisAdjustmentLayerSP(dynamic_cast<KisAdjustmentLayer*>(layer.data()));
     KisGeneratorLayerSP generatorLayer = KisGeneratorLayerSP(dynamic_cast<KisGeneratorLayer*>(layer.data()));
@@ -764,6 +774,75 @@ KisNodeSP KisLayerManager::addFrameFolder(KisNodeSP activeNode)
         image, m_view->document()->shapeController(), parent, above, {panel}, dialog.style(),
         KomaComicNodeRoles::nextLayerName(image->root(), i18nc("Comic frame border folder", "Frame")), &folder));
     return folder;
+}
+
+KisNodeSP KisLayerManager::addToneLayer(KisNodeSP activeNode)
+{
+    if (!m_view || !m_view->document()) return 0;
+    KisImageSP image = m_view->image();
+
+    KomaToneDialog dialog(KomaToneDialog::Mode::NewLayer, KomaTone::Settings::fromConfig(), m_view->mainWindow());
+    if (dialog.exec() != QDialog::Accepted) return 0;
+    const KomaTone::Settings settings = dialog.settings();
+    settings.saveToConfig();
+
+    KisLayerSP layer = KomaTone::createToneLayer(image, settings, m_view->selection(),
+                                                 KomaComicNodeRoles::nextLayerName(image->root(), i18nc("Screentone layer", "Tone")));
+    if (!layer) {
+        m_view->showFloatingMessage(i18n("Screentones are not available: the screentone generator is missing."), QIcon());
+        return 0;
+    }
+    addLayerCommon(activeNode, layer, true, 0);
+    return layer;
+}
+
+void KisLayerManager::toneLayerProperties(KisNodeSP layer)
+{
+    KomaToneDialog dialog(KomaToneDialog::Mode::EditLayer, KomaTone::layerSettings(layer), m_view->mainWindow());
+    if (dialog.exec() != QDialog::Accepted) return;
+    const KomaTone::Settings settings = dialog.settings();
+    settings.saveToConfig();
+    if (KUndo2Command *command = KomaTone::changeCommand(layer, settings)) {
+        m_view->undoAdapter()->addCommand(command);
+    }
+}
+
+void KisLayerManager::toneEffect()
+{
+    if (!m_view || !m_view->document()) return;
+    KisImageSP image = m_view->image();
+    KisLayerSP layer = activeLayer();
+    if (!layer || !m_view->nodeManager()->canModifyLayer(layer)) return;
+    if (KomaTone::isToneLayer(layer)) {
+        // A tone layer is already all tone; its settings are the layer's.
+        toneLayerProperties(layer);
+        return;
+    }
+
+    KisNodeSP effect = KomaTone::toneEffect(layer);
+    KomaToneDialog dialog(KomaToneDialog::Mode::Effect,
+                          effect ? KomaTone::effectSettings(effect) : KomaTone::Settings::fromConfig(),
+                          m_view->mainWindow());
+    dialog.setEffectEnabled(true);
+    if (dialog.exec() != QDialog::Accepted) return;
+
+    KUndo2Command *command = nullptr;
+    if (!dialog.effectEnabled()) {
+        command = KomaTone::removeEffectCommand(image, layer);
+    } else {
+        const KomaTone::Settings settings = dialog.settings();
+        KomaTone::Settings remembered = KomaTone::Settings::fromConfig();
+        remembered.frequency = settings.frequency;
+        remembered.shape = settings.shape;
+        remembered.angle = settings.angle;
+        remembered.color = settings.color;
+        remembered.saveToConfig();
+        command = effect ? KomaTone::changeCommand(effect, settings)
+                         : KomaTone::addEffectCommand(image, layer, settings);
+    }
+    if (command) {
+        m_view->undoAdapter()->addCommand(command);
+    }
 }
 
 KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode)

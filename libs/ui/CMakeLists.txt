@@ -179,6 +179,8 @@ set(kritaui_LIB_SRCS
     comic/KomaBalloon.cpp
     comic/KomaPathOutline.cpp
     comic/KomaEffectLines.cpp
+    comic/KomaTone.cpp
+    comic/KomaToneDialog.cpp
     comic/KomaFrameClipSync.cpp
     comic/KomaNewFrameFolderDialog.cpp
     tool/KomaLineartEditor.cpp

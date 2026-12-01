@@ -2717,6 +2717,30 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="komapaint_new_tone_layer">
+      <icon>komapaint_tone</icon>
+      <text>Add &amp;Tone Layer...</text>
+      <whatsThis/>
+      <toolTip>Add a screentone layer toning the selection, or the whole canvas</toolTip>
+      <iconText>Tone Layer</iconText>
+      <activationFlags>1000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
+    <Action name="komapaint_tone_effect">
+      <icon>komapaint_tone</icon>
+      <text>T&amp;one Effect...</text>
+      <whatsThis/>
+      <toolTip>Show the layer as screentone dots, denser where it is darker</toolTip>
+      <iconText>Tone Effect</iconText>
+      <activationFlags>100000</activationFlags>
+      <activationConditions>1</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="add_new_adjustment_layer">
       <icon>filterLayer</icon>
       <text>Add &amp;Filter Layer...</text>

@@ -57,6 +57,8 @@ void KomaFrameClipSync::follow(KisNodeSP node)
         break;
     case Role::None:
     case Role::BalloonLayer:
+    case Role::ToneLayer:
+    case Role::ToneEffect:
         break;
     }
 }

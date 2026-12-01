@@ -6,6 +6,9 @@
 
 #include "kis_resources_snapshot.h"
 
+#include <KomaComicNodeRoles.h>
+#include <KoColorSpaceRegistry.h>
+
 #include <KoColor.h>
 #include <resources/KoAbstractGradient.h>
 #include <KoCompositeOpRegistry.h>
@@ -74,6 +77,12 @@ KisResourcesSnapshot::KisResourcesSnapshot(KisImageSP image, KisNodeSP currentNo
     m_d->globalCanvasResourcesInterface = resourceManager->canvasResourcesInterface();
     m_d->currentFgColor = resourceManager->resource(KoCanvasResource::ForegroundColor).value<KoColor>();
     m_d->currentBgColor = resourceManager->resource(KoCanvasResource::BackgroundColor).value<KoColor>();
+    if (KomaComicNodeRoles::role(currentNode.data()) == KomaComicNodeRoles::Role::ToneLayer) {
+        // Painting on a tone layer paints its tone area: any brush adds
+        // tone, whatever its colour, as the tone has its own colour.
+        m_d->currentFgColor = KoColor(Qt::white, KoColorSpaceRegistry::instance()->rgb8());
+        m_d->currentBgColor = m_d->currentFgColor;
+    }
     m_d->currentPattern = resourceManager->resource(KoCanvasResource::CurrentPattern).value<KoPatternSP>();
     if (resourceManager->resource(KoCanvasResource::CurrentGradient).value<KoAbstractGradientSP>()) {
         m_d->currentGradient = resourceManager->resource(KoCanvasResource::CurrentGradient).value<KoAbstractGradientSP>();

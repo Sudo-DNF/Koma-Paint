@@ -204,6 +204,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_clone_layer"/>
         <Action name="add_new_shape_layer"/>
         <Action name="komapaint_new_frame_folder"/>
+        <Action name="komapaint_new_tone_layer"/>
         <Action name="add_new_adjustment_layer"/>
         <Action name="add_new_fill_layer"/>
         <Action name="add_new_file_layer"/>
@@ -315,6 +316,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
       <Action name="merge_selected_layers"/>
       <Separator/>
       <Action name="layer_style"/>
+      <Action name="komapaint_tone_effect"/>
 
     </Menu>
     <Menu name="Select">

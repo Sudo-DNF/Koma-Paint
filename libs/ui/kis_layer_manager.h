@@ -66,6 +66,8 @@ private Q_SLOTS:
 
     void layerProperties();
     void layerPropertiesDialogClosed();
+    /// Asks for screentone settings and turns the active layer's Tone effect on, off or changes it.
+    void toneEffect();
 
     void flattenImage();
 
@@ -89,6 +91,10 @@ private Q_SLOTS:
     KisNodeSP addShapeLayer(KisNodeSP activeNode);
     /// Asks for a border and adds a comic frame border folder framing the canvas.
     KisNodeSP addFrameFolder(KisNodeSP activeNode);
+    /// Asks for screentone settings and adds a tone layer toning the selection, or the canvas.
+    KisNodeSP addToneLayer(KisNodeSP activeNode);
+    /// Asks for new settings for the tone layer @p layer.
+    void toneLayerProperties(KisNodeSP layer);
 
     KisNodeSP addAdjustmentLayer(KisNodeSP activeNode);
     KisAdjustmentLayerSP addAdjustmentLayer(KisNodeSP activeNode, const QString & name, KisFilterConfigurationSP  filter, KisSelectionSP selection, KisProcessingApplicator *applicator);

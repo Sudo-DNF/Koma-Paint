@@ -41,13 +41,18 @@ QString roleName(Role role)
         return QStringLiteral("balloon-layer");
     case Role::EffectLines:
         return QStringLiteral("effect-lines");
+    case Role::ToneLayer:
+        return QStringLiteral("tone-layer");
+    case Role::ToneEffect:
+        return QStringLiteral("tone-effect");
     }
     return QString();
 }
 
 Role roleFromName(const QString &name)
 {
-    for (Role role : {Role::Frame, Role::FrameBorder, Role::FrameMask, Role::BalloonLayer, Role::EffectLines}) {
+    for (Role role : {Role::Frame, Role::FrameBorder, Role::FrameMask, Role::BalloonLayer, Role::EffectLines,
+                      Role::ToneLayer, Role::ToneEffect}) {
         if (name == roleName(role)) {
             return role;
         }

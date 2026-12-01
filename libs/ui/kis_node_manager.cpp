@@ -377,6 +377,8 @@ void KisNodeManager::setup(KisKActionCollection * actionCollection, KisActionMan
 
     NEW_LAYER_ACTION("komapaint_new_frame_folder", "KomaFrameFolder");
 
+    NEW_LAYER_ACTION("komapaint_new_tone_layer", "KomaToneLayer");
+
     NEW_LAYER_ACTION("add_new_adjustment_layer", "KisAdjustmentLayer");
 
     NEW_LAYER_ACTION("add_new_fill_layer", "KisGeneratorLayer");
@@ -671,6 +673,8 @@ KisNodeSP  KisNodeManager::createNode(const QString & nodeType, bool quiet, KisP
         return m_d->layerManager.addShapeLayer(activeNode);
     } else if (nodeType == "KomaFrameFolder") {
         return m_d->layerManager.addFrameFolder(activeNode);
+    } else if (nodeType == "KomaToneLayer") {
+        return m_d->layerManager.addToneLayer(activeNode);
     } else if (nodeType == "KisCloneLayer") {
         KisNodeList nodes = selectedNodes();
         if (nodes.isEmpty()) {

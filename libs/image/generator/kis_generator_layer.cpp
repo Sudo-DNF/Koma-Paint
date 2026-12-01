@@ -10,6 +10,8 @@
 
 #include "kis_generator_layer.h"
 
+#include "KomaComicNodeRoles.h"
+
 #include <klocalizedstring.h>
 #include "kis_debug.h"
 
@@ -191,6 +193,9 @@ void KisGeneratorLayer::accept(KisProcessingVisitor &visitor, KisUndoAdapter *un
 
 QIcon KisGeneratorLayer::icon() const
 {
+    if (KomaComicNodeRoles::role(this) == KomaComicNodeRoles::Role::ToneLayer) {
+        return KisIconUtils::loadIcon("komapaint_tone");
+    }
     return KisIconUtils::loadIcon("fillLayer");
 }
 

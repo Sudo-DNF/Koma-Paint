@@ -23,6 +23,8 @@ class KisBaseNode;
  * are drawn on vector layers marked BalloonLayer. Speed and focus lines are
  * vector layers marked EffectLines, whose settings are kept in the node
  * property effectLinesPropertyName() so the lines can be redrawn later.
+ * Screentones are fill layers marked ToneLayer; a layer's Tone effect is a
+ * filter mask marked ToneEffect that turns the layer's greys into dots.
  *
  * The role is a node property, so it is copied with the node and survives
  * undo; .kra files store it as an attribute that plain Krita ignores.
@@ -37,6 +39,8 @@ enum class Role {
     FrameMask,
     BalloonLayer,
     EffectLines,
+    ToneLayer,
+    ToneEffect,
 };
 
 /// The node property (and .kra attribute) holding the role.
