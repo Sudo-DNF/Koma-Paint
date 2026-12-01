@@ -2771,6 +2771,38 @@ void TestSvgText::testShapeInsideRender()
         t.test_standard(testFile, testFiles.value(testFile).size(), 72.0);
     }
 }
+void TestSvgText::testShapeInsideAlignContentCenter()
+{
+    // The same text in a 200 x 200 square, flowed from the top and centred.
+    auto glyphBounds = [](const QString &extraStyle) {
+        const QString svg = QStringLiteral(
+            "<svg width=\"220px\" height=\"220px\" xmlns=\"http://www.w3.org/2000/svg\" version=\"2.0\">"
+            "<defs><rect id=\"area\" x=\"0\" y=\"0\" width=\"200\" height=\"200\"/></defs>"
+            "<text id=\"test\" style=\"shape-inside: url(#area); text-align: center; %1\""
+            " font-family=\"DejaVu Sans\" font-size=\"14\">The quick brown fox jumps over the lazy dog.</text>"
+            "</svg>").arg(extraStyle);
+        SvgTester t(svg.toUtf8());
+        t.parser().setResolution(QRectF(0, 0, 220, 220), 72);
+        t.run();
+        KoSvgTextShape *text = dynamic_cast<KoSvgTextShape*>(t.findShape("test"));
+        if (!text) {
+            return QRectF();
+        }
+        QScopedPointer<KoShape> glyphs(text->textOutline());
+        return glyphs ? glyphs->absoluteOutlineRect() : QRectF();
+    };
+
+    const QRectF top = glyphBounds(QString());
+    const QRectF centred = glyphBounds(QStringLiteral("align-content: center;"));
+    QVERIFY(!top.isEmpty());
+    QVERIFY(!centred.isEmpty());
+    QVERIFY2(top.top() < 20, qPrintable(QString::number(top.top())));
+    const qreal above = centred.top();
+    const qreal below = 200 - centred.bottom();
+    QVERIFY2(qAbs(above - below) < 8, qPrintable(QString("above %1 below %2").arg(above).arg(below)));
+    QCOMPARE(centred.height(), top.height());
+}
+
 /**
  * Test text insertion.
  * This tests basic text insertion and inserting text at end.

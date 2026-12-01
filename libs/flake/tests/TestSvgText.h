@@ -103,6 +103,7 @@ private Q_SLOTS:
 
     void testCssShapeParsing();
     void testShapeInsideRender();
+    void testShapeInsideAlignContentCenter();
 
     void testTextInsertion();
 

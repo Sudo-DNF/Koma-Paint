@@ -120,6 +120,8 @@ public:
         KraTextStyleType, ///< string, used to identify the style preset type (character or paragraph).
         KraTextStyleResolution, ///< Int, used to scale style presets to be pixel-relative.
 
+        AlignContentId, ///< Bool, CSS align-content: center. Centres text flowed into a shape vertically.
+
         LastPropertyId ///< Last Property ID, used for iteration.
     };
 

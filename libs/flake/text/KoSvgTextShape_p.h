@@ -597,6 +597,15 @@ public:
 
     void relayout();
 
+    /// Flows the text again lower in its shape until it is centred vertically.
+    void centreFlowedTextVertically(const KoSvgTextProperties &rootProperties,
+                                    const QMap<int, int> &logicalToVisual,
+                                    const QVector<CharacterResult> &unflowed,
+                                    const QPointF &unflowedStart,
+                                    QVector<CharacterResult> &result,
+                                    QPointF &startPos,
+                                    const KoSvgText::ResolutionHandler &resHandler);
+
     static bool loadGlyph(const KoSvgText::ResolutionHandler &resHandler,
                    const FT_Int32 faceLoadFlags,
                    const bool isHorizontal,

@@ -122,6 +122,86 @@ QList<QPainterPath> KoSvgTextShape::Private::generateShapes(const QList<KoShape 
     return getShapes(shapesInside, shapesSubtract, properties);
 }
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
+namespace {
+/// Top and bottom of the laid-out lines, and how many characters are shown.
+struct FlowedBlock {
+    qreal top {0};
+    qreal bottom {0};
+    int shown {0};
+};
+
+FlowedBlock measureFlowedBlock(const QVector<CharacterResult> &result)
+{
+    FlowedBlock block;
+    bool first = true;
+    for (const CharacterResult &character : result) {
+        if (!character.addressable || character.hidden || character.middle) {
+            continue;
+        }
+        ++block.shown;
+        const QRectF box = character.lineHeightBox().translated(character.cssPosition);
+        block.top = first ? box.top() : qMin(block.top, box.top());
+        block.bottom = first ? box.bottom() : qMax(block.bottom, box.bottom());
+        first = false;
+    }
+    return block;
+}
+}
+
+void KoSvgTextShape::Private::centreFlowedTextVertically(const KoSvgTextProperties &rootProperties,
+                                                         const QMap<int, int> &logicalToVisual,
+                                                         const QVector<CharacterResult> &unflowed,
+                                                         const QPointF &unflowedStart,
+                                                         QVector<CharacterResult> &result,
+                                                         QPointF &startPos,
+                                                         const KoSvgText::ResolutionHandler &resHandler)
+{
+    /**
+     * align-content: center. Lines in a shape get narrower or wider with
+     * height, so the text cannot simply be moved down: it is flowed again
+     * with the top of the area cut away until the space above the text
+     * matches the space below it. A pass that would leave text out is
+     * not used.
+     */
+    QRectF area;
+    for (const QPainterPath &shape : std::as_const(this->currentTextWrappingAreas)) {
+        area |= shape.boundingRect();
+    }
+    FlowedBlock block = measureFlowedBlock(result);
+    if (area.isEmpty() || block.shown == 0) {
+        return;
+    }
+    const int allShown = block.shown;
+    qreal cut = area.top();
+    for (int pass = 0; pass < 4; ++pass) {
+        const qreal imbalance = (area.bottom() - block.bottom) - (block.top - area.top());
+        if (imbalance < 0.5) {
+            return;
+        }
+        const qreal nextCut = cut + imbalance / 2;
+        QList<QPainterPath> lowered;
+        QPainterPath removed;
+        removed.addRect(QRectF(area.left() - 1, area.top() - 1, area.width() + 2, nextCut - area.top() + 1));
+        for (const QPainterPath &shape : std::as_const(this->currentTextWrappingAreas)) {
+            lowered.append(shape.subtracted(removed));
+        }
+
+        QVector<CharacterResult> candidate = unflowed;
+        QPointF candidateStart = unflowedStart;
+        QVector<LineBox> candidateLines = flowTextInShapes(rootProperties, logicalToVisual, candidate, lowered,
+                                                           candidateStart, resHandler);
+        const FlowedBlock candidateBlock = measureFlowedBlock(candidate);
+        if (candidateBlock.shown < allShown) {
+            return;
+        }
+        result = candidate;
+        startPos = candidateStart;
+        this->lineBoxes = candidateLines;
+        block = candidateBlock;
+        cut = nextCut;
+    }
+}
+
 void KoSvgTextShape::Private::relayout()
 {
     clearAssociatedOutlines();
@@ -677,7 +757,12 @@ void KoSvgTextShape::Private::relayout()
     // Handle linebreaking.
     QPointF startPos = resolvedTransforms.value(0).absolutePos() - result.value(0).dominantBaselineOffset;
     if (!this->currentTextWrappingAreas.isEmpty()) {
+        const QVector<CharacterResult> unflowed = result;
+        const QPointF unflowedStart = startPos;
         this->lineBoxes = flowTextInShapes(rootProperties, logicalToVisual, result, this->currentTextWrappingAreas, startPos, resHandler);
+        if (isHorizontal && rootProperties.propertyOrDefault(KoSvgTextProperties::AlignContentId).toBool()) {
+            centreFlowedTextVertically(rootProperties, logicalToVisual, unflowed, unflowedStart, result, startPos, resHandler);
+        }
     } else {
         this->lineBoxes = breakLines(rootProperties, logicalToVisual, result, startPos, resHandler);
     }

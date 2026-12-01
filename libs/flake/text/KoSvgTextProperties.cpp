@@ -601,6 +601,8 @@ void KoSvgTextProperties::parseSvgTextAttribute(const SvgLoadingContext &context
     } else if (command == "shape-padding") {
         const KoSvgText::CssLengthPercentage size = SvgUtil::parseTextUnitStruct(context.currentGC(), value);
         setProperty(ShapePaddingId, QVariant::fromValue(size));
+    } else if (command == "align-content") {
+        setProperty(AlignContentId, value.trimmed() == "center");
     } else if (command == "shape-margin") {
         const KoSvgText::CssLengthPercentage size = SvgUtil::parseTextUnitStruct(context.currentGC(), value);
         setProperty(ShapeMarginId, QVariant::fromValue(size));
@@ -1018,6 +1020,9 @@ QMap<QString, QString> KoSvgTextProperties::convertParagraphProperties() const
     if (hasProperty(ShapeMarginId)) {
         result.insert("shape-margin", writeLengthPercentage(property(ShapeMarginId).value<CssLengthPercentage>()));
     }
+    if (hasProperty(AlignContentId)) {
+        result.insert("align-content", property(AlignContentId).toBool() ? "center" : "normal");
+    }
     return result;
 }
 
@@ -1286,6 +1291,7 @@ const KoSvgTextProperties &KoSvgTextProperties::defaultProperties()
             s_defaultProperties->setProperty(WordBreakId, WordBreakNormal);
             s_defaultProperties->setProperty(TextAlignAllId, AlignStart);
             s_defaultProperties->setProperty(TextAlignLastId, AlignLastAuto);
+            s_defaultProperties->setProperty(AlignContentId, false);
             s_defaultProperties->setProperty(TextTransformId, TextTransformNone);
             s_defaultProperties->setProperty(LineHeightId, QVariant::fromValue(KoSvgText::LineHeightInfo()));
             s_defaultProperties->setProperty(TabSizeId, QVariant::fromValue(KoSvgText::TabSizeInfo()));
@@ -1302,6 +1308,7 @@ bool KoSvgTextProperties::propertyIsBlockOnly(PropertyId id)
             id == TextAlignAllId ||
             id == TextAlignLastId ||
             id == TextIndentId ||
+            id == AlignContentId ||
             id == HangingPunctuationId ||
             id == TextRenderingId;
 }
