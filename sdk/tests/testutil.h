@@ -396,7 +396,16 @@ struct MaskParent
 
     void waitForImageAndShapeLayers() {
         qApp->processEvents();
-        image->waitForDone();
+        /**
+         * Shape layers transform their shapes in the GUI thread, called from
+         * the image's worker threads with a blocking queued connection, so
+         * keep handling events while the image finishes; a blocking
+         * waitForDone() can deadlock with them.
+         */
+        while (!image->tryBarrierLock(true)) {
+            QTest::qWait(10);
+        }
+        image->unlock();
         KisLayerUtils::forceAllDelayedNodesUpdate(image->root());
         /**
          * Shape updates have two channels of compression, 100ms each.
