@@ -76,6 +76,23 @@ void KisNodeModelTest::testRemoveAllNodes()
     m_image->removeNode(m_layer1);
 }
 
+void KisNodeModelTest::testFacadeDestroyedBeforeDetaching()
+{
+    constructImage();
+    m_shapeController->setImage(m_image);
+    m_nodeModel->setDummiesFacade(m_shapeController, m_image, 0, 0, 0);
+    new ModelTest(m_nodeModel, this);
+    QVERIFY(m_nodeModel->indexFromNode(m_layer1).isValid());
+
+    // A closed document's shape controller can go before the layers
+    // docker detaches its model; late thumbnails then look nodes up.
+    delete m_shapeController;
+    m_shapeController = nullptr;
+
+    QVERIFY(!m_nodeModel->indexFromNode(m_layer1).isValid());
+    QCOMPARE(m_nodeModel->rowCount(), 0);
+}
+
 void KisNodeModelTest::testRemoveIncludingRoot()
 {
     constructImage();

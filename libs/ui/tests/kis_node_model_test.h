@@ -29,6 +29,7 @@ private Q_SLOTS:
     void testAddNode();
     void testRemoveAllNodes();
     void testRemoveIncludingRoot();
+    void testFacadeDestroyedBeforeDetaching();
 
 private:
     void testSubstituteRootNode();

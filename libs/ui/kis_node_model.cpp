@@ -68,6 +68,7 @@ struct KisNodeModel::Private
 
     KisModelIndexConverterBase *indexConverter = 0;
     QPointer<KisDummiesFacadeBase> dummiesFacade = 0;
+    QMetaObject::Connection dummiesFacadeDestroyedConnection;
     bool needFinishRemoveRows = false;
     bool needFinishInsertRows = false;
     bool showRootLayer = false;
@@ -110,6 +111,8 @@ KisNodeSP KisNodeModel::nodeFromIndex(const QModelIndex &index) const
 
 QModelIndex KisNodeModel::indexFromNode(KisNodeSP node) const
 {
+    if (!m_d->dummiesFacade) return QModelIndex();
+
     KisNodeDummy *dummy = m_d->dummiesFacade->dummyForNode(node);
     if(dummy)
         return m_d->indexConverter->indexFromDummy(dummy);
@@ -174,6 +177,8 @@ void KisNodeModel::regenerateItems(KisNodeDummy *dummy)
 
 void KisNodeModel::slotIsolatedModeChanged()
 {
+    if (!m_d->dummiesFacade) return;
+
     KisNodeDummy *rootDummy = m_d->dummiesFacade->rootDummy();
     if (!rootDummy) return;
 
@@ -314,6 +319,25 @@ void KisNodeModel::setDummiesFacade(KisDummiesFacadeBase *dummiesFacade,
     m_d->parentOfRemovedNode = 0;
     m_d->thumbnalCache.setImage(image);
     resetIndexConverter();
+
+    disconnect(m_d->dummiesFacadeDestroyedConnection);
+    if (m_d->dummiesFacade) {
+        /**
+         * The facade belongs to the document, which may be destroyed
+         * before the model is detached from it. Detach the model then, or
+         * thumbnails still being generated for the document's image would
+         * reach a model without its facade.
+         */
+        m_d->dummiesFacadeDestroyedConnection =
+            connect(m_d->dummiesFacade, &QObject::destroyed, this, [this]() {
+                beginResetModel();
+                m_d->image = nullptr;
+                m_d->parentOfRemovedNode = 0;
+                m_d->thumbnalCache.setImage(nullptr);
+                resetIndexConverter();
+                endResetModel();
+            });
+    }
 
     if (m_d->dummiesFacade) {
         KisNodeDummy *rootDummy = m_d->dummiesFacade->rootDummy();
@@ -823,6 +847,8 @@ QMimeData * KisNodeModel::mimeData(const QModelIndexList &indexes) const
 bool KisNodeModel::dropMimeData(const QMimeData * data, Qt::DropAction action, int row, int column, const QModelIndex & parent)
 {
     Q_UNUSED(column);
+
+    if (!m_d->dummiesFacade) return false;
 
     bool copyNode = (action == Qt::CopyAction);
 
