@@ -7,6 +7,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KomaComicNodeRoles.h>
 #include "kis_shape_layer.h"
 #include "KomaLineartShape.h"
 
@@ -420,6 +421,9 @@ void KisShapeLayer::setParent(KoShapeContainer *parent)
 
 QIcon KisShapeLayer::icon() const
 {
+    if (KomaComicNodeRoles::role(this) == KomaComicNodeRoles::Role::FrameBorder) {
+        return KisIconUtils::loadIcon("tool_comic_panel_move_point");
+    }
     return KisIconUtils::loadIcon("vectorLayer");
 }
 

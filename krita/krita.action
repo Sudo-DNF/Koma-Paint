@@ -2705,6 +2705,18 @@
       <isCheckable>false</isCheckable>
       <statusTip/>
     </Action>
+    <Action name="komapaint_new_frame_folder">
+      <icon>tool_comic_panel</icon>
+      <text>Add Frame &amp;Border Folder...</text>
+      <whatsThis/>
+      <toolTip>Add a comic frame border folder: a folder whose layers only show inside its panel</toolTip>
+      <iconText>Frame Border Folder</iconText>
+      <activationFlags>1000</activationFlags>
+      <activationConditions>0</activationConditions>
+      <shortcut></shortcut>
+      <isCheckable>false</isCheckable>
+      <statusTip/>
+    </Action>
     <Action name="add_new_adjustment_layer">
       <icon>filterLayer</icon>
       <text>Add &amp;Filter Layer...</text>

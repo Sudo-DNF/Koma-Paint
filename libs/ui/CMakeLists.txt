@@ -175,6 +175,9 @@ set(kritaui_LIB_SRCS
     KomaPaintToolGroups.cpp
     KomaSubToolGroupPins.cpp
     flake/KomaLineartShape.cpp
+    comic/KomaFrameFolder.cpp
+    comic/KomaFrameClipSync.cpp
+    comic/KomaNewFrameFolderDialog.cpp
     tool/KomaLineartEditor.cpp
     tool/KomaLineartPreview.cpp
     tool/KomaLineartRecorder.cpp

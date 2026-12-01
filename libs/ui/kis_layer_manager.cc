@@ -58,6 +58,9 @@
 #include <kis_clipboard.h>
 
 #include "kis_config.h"
+#include "comic/KomaFrameFolder.h"
+#include "comic/KomaNewFrameFolderDialog.h"
+#include <kis_undo_adapter.h>
 #include "kis_cursor.h"
 #include "dialogs/kis_dlg_adjustment_layer.h"
 #include "dialogs/kis_dlg_layer_properties.h"
@@ -731,6 +734,35 @@ KisNodeSP KisLayerManager::addShapeLayer(KisNodeSP activeNode)
     addLayerCommon(activeNode, layer, false, 0);
 
     return layer;
+}
+
+KisNodeSP KisLayerManager::addFrameFolder(KisNodeSP activeNode)
+{
+    if (!m_view || !m_view->document()) return 0;
+    KisImageSP image = m_view->image();
+
+    KomaNewFrameFolderDialog dialog(image->xRes(), m_view->mainWindow());
+    if (dialog.exec() != QDialog::Accepted) return 0;
+    dialog.saveSettings();
+
+    const QRect bounds = image->bounds().adjusted(dialog.margin(), dialog.margin(), -dialog.margin(), -dialog.margin());
+    if (bounds.isEmpty()) {
+        m_view->showFloatingMessage(i18n("The margin leaves no room for a frame."), QIcon());
+        return 0;
+    }
+    QPainterPath panel;
+    panel.addRect(image->pixelToDocument(QRectF(bounds)));
+
+    KisGroupLayerSP probe = new KisGroupLayer(image, QString(), OPACITY_OPAQUE_U8);
+    KisNodeSP parent;
+    KisNodeSP above;
+    adjustLayerPosition(probe, activeNode, parent, above);
+
+    KisNodeSP folder;
+    image->undoAdapter()->addCommand(KomaFrameFolder::createFrameFolderCommand(
+        image, m_view->document()->shapeController(), parent, above, {panel}, dialog.style(),
+        image->nextLayerName(i18nc("Comic frame border folder", "Frame")), &folder));
+    return folder;
 }
 
 KisNodeSP KisLayerManager::addAdjustmentLayer(KisNodeSP activeNode)

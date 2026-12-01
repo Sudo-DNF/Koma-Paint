@@ -7,6 +7,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <KomaComicNodeRoles.h>
 #include "kis_canvas2.h"
 
 #include <functional>
@@ -302,6 +303,11 @@ KoShapeManager* fetchShapeManagerFromNode(KisNodeSP node)
 {
     KoShapeManager *shapeManager = 0;
     KisSelectionSP selection;
+
+    // A comic frame folder is edited through its panel outlines.
+    if (KisNodeSP border = KomaComicNodeRoles::frameBorderLayer(node)) {
+        node = border;
+    }
 
     if (KisLayer *layer = dynamic_cast<KisLayer*>(node.data())) {
         KisShapeLayer *shapeLayer = dynamic_cast<KisShapeLayer*>(layer);

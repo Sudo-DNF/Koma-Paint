@@ -6,6 +6,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include "KomaComicNodeRoles.h"
 #include "kis_group_layer.h"
 
 #include <KoIcon.h>
@@ -146,6 +147,9 @@ const KoColorSpace * KisGroupLayer::colorSpace() const
 
 QIcon KisGroupLayer::icon() const
 {
+    if (KomaComicNodeRoles::role(this) == KomaComicNodeRoles::Role::Frame) {
+        return KisIconUtils::loadIcon("tool_comic_panel");
+    }
     return KisIconUtils::loadIcon("groupLayer");
 }
 

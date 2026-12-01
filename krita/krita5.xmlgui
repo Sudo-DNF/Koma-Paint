@@ -203,6 +203,7 @@ xsi:schemaLocation="http://www.kde.org/standards/kxmlgui/1.0  http://www.kde.org
         <Action name="add_new_group_layer"/>
         <Action name="add_new_clone_layer"/>
         <Action name="add_new_shape_layer"/>
+        <Action name="komapaint_new_frame_folder"/>
         <Action name="add_new_adjustment_layer"/>
         <Action name="add_new_fill_layer"/>
         <Action name="add_new_file_layer"/>

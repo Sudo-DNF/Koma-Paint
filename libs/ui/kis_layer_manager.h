@@ -87,6 +87,8 @@ private Q_SLOTS:
     KisNodeSP addCloneLayer(KisNodeList nodes);
 
     KisNodeSP addShapeLayer(KisNodeSP activeNode);
+    /// Asks for a border and adds a comic frame border folder framing the canvas.
+    KisNodeSP addFrameFolder(KisNodeSP activeNode);
 
     KisNodeSP addAdjustmentLayer(KisNodeSP activeNode);
     KisAdjustmentLayerSP addAdjustmentLayer(KisNodeSP activeNode, const QString & name, KisFilterConfigurationSP  filter, KisSelectionSP selection, KisProcessingApplicator *applicator);

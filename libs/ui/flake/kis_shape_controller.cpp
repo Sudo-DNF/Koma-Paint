@@ -46,6 +46,7 @@
 #include <kis_undo_adapter.h>
 #include "KoSelectedShapesProxy.h"
 #include "kis_signal_auto_connection.h"
+#include "comic/KomaFrameClipSync.h"
 
 #include "KoAddRemoveShapeCommands.h"
 
@@ -65,6 +66,8 @@ KisShapeController::KisShapeController(KisNameServer *nameServer, KUndo2Stack *u
 {
     m_d->nameServer = nameServer;
     resourceManager()->setUndoStack(undoStack);
+    // Owned by this controller (its QObject parent).
+    new KomaFrameClipSync(this);
 }
 
 

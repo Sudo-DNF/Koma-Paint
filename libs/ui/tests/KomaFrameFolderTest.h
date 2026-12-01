@@ -12,6 +12,9 @@ class KomaFrameFolderTest : public QObject
     Q_OBJECT
 private Q_SLOTS:
     void testShapeLayerReportsShapeChanges();
+    void testClipOutlineCoversBorder();
+    void testFolderClipsToPanel();
+    void testClipFollowsBorderAfterReload();
 };
 
 #endif
