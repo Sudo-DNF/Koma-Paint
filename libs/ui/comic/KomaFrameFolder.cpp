@@ -5,6 +5,8 @@
  */
 #include "KomaFrameFolder.h"
 
+#include <QRegion>
+
 #include <QPainterPathStroker>
 #include <QtMath>
 
@@ -68,6 +70,40 @@ KisShapeSelection *clipShapes(KisTransparencyMask *mask)
         return nullptr;
     }
     return dynamic_cast<KisShapeSelection*>(selection->shapeSelection());
+}
+
+/**
+ * The pixels that differ between the clip outlines @p before and @p after
+ * (document coordinates), as a few rectangles. Moving or reshaping a panel
+ * a little changes only strips along its edges, so only those are
+ * re-rasterized and recomposited, not the whole panel.
+ */
+QVector<QRect> changedPixels(KisImageSP image, const QPainterPath &before, const QPainterPath &after)
+{
+    const QTransform toPixels = QTransform::fromScale(image->xRes(), image->yRes());
+    const QPainterPath from = toPixels.map(before);
+    const QPainterPath to = toPixels.map(after);
+    const QRect bounds = (from.boundingRect() | to.boundingRect()).toAlignedRect().adjusted(-2, -2, 2, 2);
+    if (from.isEmpty() || to.isEmpty()) {
+        return {bounds};
+    }
+    const QPainterPath difference = from.subtracted(to).united(to.subtracted(from));
+    QRegion region;
+    for (const QPolygonF &polygon : difference.toFillPolygons()) {
+        region += QRegion(polygon.toPolygon());
+    }
+    // Antialiased edges reach a pixel or so beyond the outline.
+    QRegion grown;
+    for (const QRect &rect : region) {
+        grown += rect.adjusted(-2, -2, 2, 2);
+    }
+    QVector<QRect> rects(grown.begin(), grown.end());
+    // Many thin pieces (a diagonal edge) cost more to handle one by one
+    // than together.
+    if (rects.isEmpty() || rects.size() > 64) {
+        return {grown.isEmpty() ? bounds : grown.boundingRect()};
+    }
+    return rects;
 }
 
 QPainterPath currentClip(KisShapeSelection *shapes)
@@ -203,10 +239,9 @@ bool syncClip(KisNodeSP frame)
     if (sameOutline(currentClip(clip), wanted)) {
         return false;
     }
-    QRectF changed = wanted.boundingRect();
+    const QVector<QRect> dirty = changedPixels(image, currentClip(clip), wanted);
     const QList<KoShape*> old = clip->shapes();
     for (KoShape *shape : old) {
-        changed |= shape->absoluteOutlineRect();
         clip->removeShape(shape);
         delete shape;
     }
@@ -217,8 +252,9 @@ bool syncClip(KisNodeSP frame)
     // them, and the mask limits compositing to its selection. Bring the
     // selection's pixels up to date first (its own update is queued and
     // would come after), then composite the area the clip covers or left.
-    const QRect dirty = image->documentToPixel(changed).toAlignedRect().adjusted(-1, -1, 1, 1);
-    mask->selection()->updateProjection(dirty);
+    for (const QRect &rect : dirty) {
+        mask->selection()->updateProjection(rect);
+    }
     frame->setDirty(dirty);
     return true;
 }
