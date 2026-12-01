@@ -309,7 +309,8 @@ KUndo2Command *divideFramesCommand(KisImageSP image, KoShapeControllerBase *shap
 
     for (KisNodeSP frame : frameFolders(image)) {
         KisShapeLayer *border = borderLayerOf(frame);
-        if (!border) {
+        // Locked or hidden frames are left as they are.
+        if (!border || !frame->isEditable(true) || !border->isEditable(true)) {
             continue;
         }
         for (KoShape *panel : border->shapes()) {

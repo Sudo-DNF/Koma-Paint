@@ -273,7 +273,7 @@ KoPathShape *balloonAt(KisImageSP image, const QPointF &point)
     }
     QList<KisShapeLayer*> layers;
     KisLayerUtils::recursiveApplyNodes(image->root(), [&layers](KisNodeSP node) {
-        if (KomaComicNodeRoles::role(node.data()) == KomaComicNodeRoles::Role::BalloonLayer && node->visible(true)) {
+        if (KomaComicNodeRoles::role(node.data()) == KomaComicNodeRoles::Role::BalloonLayer && node->isEditable(true)) {
             if (KisShapeLayer *layer = dynamic_cast<KisShapeLayer*>(node.data())) {
                 layers.prepend(layer);
             }

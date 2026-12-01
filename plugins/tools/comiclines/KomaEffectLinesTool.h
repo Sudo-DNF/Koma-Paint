@@ -85,8 +85,12 @@ private:
 
     qreal resolution() const;
     qreal viewToDocument(qreal pixels) const;
-    /// The effect lines layer of this tool's kind being worked on, if any.
+    /// The selected effect lines layer of this tool's kind, if any.
+    KisNodeSP selectedLayer() const;
+    /// The selected effect lines layer of this tool's kind, if it can be changed.
     KisNodeSP editedLayer() const;
+    /// Tells the user, and returns true, if the selected lines are locked or hidden.
+    bool refuseLockedLayer();
     /// Where the handles of @p settings are, in document coordinates.
     QPointF handlePosition(const KomaEffectLines::Settings &settings, Drag handle) const;
     Drag handleAt(const QPointF &point) const;

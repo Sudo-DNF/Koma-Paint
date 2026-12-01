@@ -78,7 +78,7 @@ KRITAUI_EXPORT KUndo2Command *addBalloonCommand(KisImageSP image, KoShapeControl
                                                 KisNodeSP current, const QPainterPath &outline,
                                                 const Style &style, KisNodeSP *createdLayer = nullptr);
 
-/// The balloon at @p point on any balloon layer of @p image, top first, or null.
+/// The balloon at @p point on any visible, unlocked balloon layer of @p image, top first, or null.
 KRITAUI_EXPORT KoPathShape *balloonAt(KisImageSP image, const QPointF &point);
 
 /// A command changing @p balloon's outline to @p outline, keeping its look and text.

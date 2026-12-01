@@ -102,8 +102,9 @@ enum class DivideMode {
 
 /**
  * A command dividing every panel the drag from @p start to @p end crosses,
- * along the line through them, with a gutter of @p gutter. Document
- * coordinates. Null if no panel is divided.
+ * along the line through them, with a gutter of @p gutter. Panels of
+ * locked or hidden frame folders are left alone. Document coordinates.
+ * Null if no panel is divided.
  */
 KRITAUI_EXPORT KUndo2Command *divideFramesCommand(KisImageSP image, KoShapeControllerBase *shapeController,
                                                   const QPointF &start, const QPointF &end, qreal gutter,

@@ -95,6 +95,10 @@ void KomaBalloonTest::testBalloonLayerIsMadeOnce()
     QVERIFY(KomaBalloon::balloonAt(d.image, QPointF(80, 60)));
     QVERIFY(KomaBalloon::balloonAt(d.image, QPointF(260, 190)));
     QVERIFY(!KomaBalloon::balloonAt(d.image, QPointF(390, 10)));
+    // Balloons on a locked layer cannot be given tails.
+    layer->setUserLocked(true);
+    QVERIFY(!KomaBalloon::balloonAt(d.image, QPointF(80, 60)));
+    layer->setUserLocked(false);
 
     d.doc->undoStack()->undo();
     QCOMPARE(shapes->shapes().size(), 1);

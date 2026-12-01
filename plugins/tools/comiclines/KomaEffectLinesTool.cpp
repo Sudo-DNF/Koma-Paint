@@ -75,12 +75,30 @@ qreal KomaEffectLinesTool::viewToDocument(qreal pixels) const
     return canvas()->viewConverter()->viewToDocumentX(pixels);
 }
 
-KisNodeSP KomaEffectLinesTool::editedLayer() const
+KisNodeSP KomaEffectLinesTool::selectedLayer() const
 {
     KisNodeSP node = currentNode();
     bool ok = false;
     const Settings s = settings(node, &ok);
     return ok && s.kind == m_kind ? node : KisNodeSP();
+}
+
+KisNodeSP KomaEffectLinesTool::editedLayer() const
+{
+    KisNodeSP node = selectedLayer();
+    return node && node->isEditable(true) ? node : KisNodeSP();
+}
+
+bool KomaEffectLinesTool::refuseLockedLayer()
+{
+    if (!selectedLayer() || editedLayer()) {
+        return false;
+    }
+    if (KisCanvas2 *kisCanvas = dynamic_cast<KisCanvas2*>(canvas())) {
+        kisCanvas->viewManager()->showFloatingMessage(
+            i18n("These lines are locked or hidden, so they cannot be changed."), QIcon());
+    }
+    return true;
 }
 
 void KomaEffectLinesTool::activate(const QSet<KoShape*> &shapes)
@@ -117,7 +135,7 @@ void KomaEffectLinesTool::canvasResourceChanged(int key, const QVariant &value)
 void KomaEffectLinesTool::slotNodeChanged(KisNodeSP node)
 {
     // Undo and redo change the lines without the tool; show what they are now.
-    if (node && node == editedLayer() && m_drag == Drag::None) {
+    if (node && node == selectedLayer() && m_drag == Drag::None) {
         showSettings();
         updateOverlay();
     }
@@ -372,6 +390,11 @@ void KomaEffectLinesTool::paint(QPainter &gc, const KoViewConverter &converter)
 void KomaEffectLinesTool::changeSettings(const KUndo2MagicString &text, Option option,
                                          const std::function<void(Settings &)> &change)
 {
+    if (refuseLockedLayer()) {
+        // Show the lines' settings again in place of the refused change.
+        QMetaObject::invokeMethod(this, [this]() { showSettings(); }, Qt::QueuedConnection);
+        return;
+    }
     Settings tool = Settings::fromConfig(m_kind, resolution());
     change(tool);
     tool.saveToConfig(resolution());
@@ -393,7 +416,7 @@ void KomaEffectLinesTool::showSettings()
         return;
     }
     const qreal pixel = 1.0 / resolution();
-    KisNodeSP layer = editedLayer();
+    KisNodeSP layer = selectedLayer();
     const Settings s = layer ? settings(layer) : Settings::fromConfig(m_kind, resolution());
     const bool focus = m_kind == Kind::Focus;
 
@@ -546,7 +569,7 @@ QWidget *KomaEffectLinesTool::createOptionWidget()
     shuffle->setToolTip(i18n("Draw the selected lines again with new variation."));
     connect(shuffle, &QPushButton::clicked, this, [this, text]() {
         KisNodeSP layer = editedLayer();
-        if (!layer) {
+        if (refuseLockedLayer() || !layer) {
             return;
         }
         Settings s = settings(layer);

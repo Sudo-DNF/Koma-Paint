@@ -318,4 +318,17 @@ void KomaFrameFolderTest::testDivideNamesEachNewFolder()
     QCOMPARE(names, QStringList({"Frame 1", "Frame 2", "Frame 3"}));
 }
 
+void KomaFrameFolderTest::testDivideLeavesLockedFrames()
+{
+    ComicDocument comic;
+    KisNodeSP folder = comic.addFrame(QRectF(50, 50, 200, 150), 4);
+    folder->setUserLocked(true);
+    QVERIFY(!divideAtCentre(comic, KomaFrameFolder::DivideMode::KeepFolder));
+    QCOMPARE(KomaFrameFolder::panelOutlines(folder).size(), 1);
+
+    folder->setUserLocked(false);
+    folder->setVisible(false);
+    QVERIFY(!divideAtCentre(comic, KomaFrameFolder::DivideMode::KeepFolder));
+}
+
 KISTEST_MAIN(KomaFrameFolderTest)
