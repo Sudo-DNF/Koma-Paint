@@ -121,6 +121,14 @@ public:
     static KisPaintOpPresetSP brushSnapshot(KisPaintOpPresetSP preset, const QColor &color);
 
     /**
+     * Starts rendering the line with its brush at @p scale device pixels
+     * per shape unit in the background, so that painting it at that scale
+     * finds the render ready. Vector layers call it as they load, so their
+     * lines render while the rest of the document is still being read.
+     */
+    void prerender(qreal scale);
+
+    /**
      * Interactive rendering, for lines being reshaped by a drag. The line is
      * rendered in pieces of a fixed number of samples, and a piece is
      * rendered again only when its samples change, so an edit near one spot
@@ -229,8 +237,11 @@ public:
 private:
     void rebuildOutline();
     void invalidateRender();
-    /// Renders the line with its brush at @p scale device pixels per shape unit.
-    QImage renderWithBrush(qreal scale, QRectF *localRect) const;
+    /// What rendering the line with its brush needs, copied so that it can be rendered on any thread.
+    struct RenderInput;
+    RenderInput renderInput() const;
+    /// Renders a line with its brush at @p scale device pixels per shape unit.
+    static QImage renderWithBrush(const RenderInput &input, qreal scale, QRectF *localRect);
 
     struct InteractivePieces;
     /// Renders the line in pieces (see setInteractive()), reusing unchanged ones.

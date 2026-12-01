@@ -44,6 +44,13 @@ public:
     virtual bool readTile(QIODevice *stream, KisTiledDataManager *dm) = 0;
 
     /**
+     * Decompresses @p numTiles tiles from the @p stream. Compressors may
+     * decompress them in parallel; by default the tiles are read one by one
+     * with readTile(). Returns false if any tile failed to read.
+     */
+    virtual bool readTiles(QIODevice *stream, KisTiledDataManager *dm, quint32 numTiles);
+
+    /**
      * Compresses a \p tileData and writes it into the \p buffer.
      * The buffer must be at least tileDataBufferSize() bytes long.
      * Actual number of bytes written is returned using out-parameter

@@ -167,12 +167,7 @@ bool KisTiledDataManager::read(QIODevice *stream)
     KisAbstractTileCompressorSP compressor =
         KisTileCompressorFactory::create(tilesVersion);
 
-    bool readSuccess = true;
-    for (quint32 i = 0; i < numTiles; i++) {
-        if (!compressor->readTile(stream, this)) {
-            readSuccess = false;
-        }
-    }
+    const bool readSuccess = compressor->readTiles(stream, this, numTiles);
 
     m_mementoManager->commit();
     return readSuccess;

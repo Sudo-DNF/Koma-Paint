@@ -912,6 +912,14 @@ void KisCanvas2::startUpdateInPatches(const QRect &imageRect)
 
 void KisCanvas2::setDisplayFilter(QSharedPointer<KisDisplayFilter> displayFilter)
 {
+    // Dockers clear the filter whenever a canvas is set (with color
+    // management off, every time a document opens). Clearing a filter that
+    // is not there would update the whole canvas for nothing. A filter that
+    // is set again may have new settings, so it always updates.
+    if (!displayFilter && !m_d->displayColorConverter.displayFilter()) {
+        return;
+    }
+
     m_d->displayColorConverter.setDisplayFilter(displayFilter);
     KisImageSP image = this->image();
 

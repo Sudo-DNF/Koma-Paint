@@ -8,6 +8,7 @@
  */
 
 #include "kis_shape_layer.h"
+#include "KomaLineartShape.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -670,6 +671,24 @@ bool KisShapeLayer::loadSvg(QIODevice *device, const QString &baseXmlDir, QStrin
 
     Q_FOREACH (KoShape *shape, shapes) {
         addShape(shape);
+    }
+
+    // Lineart renders with its brush, which takes a while: start rendering
+    // it now, at the resolution the layer renders at, so that it renders
+    // while the rest of the document loads.
+    std::function<void(KoShape*)> prerender = [&](KoShape *shape) {
+        if (KomaLineartShape *lineart = dynamic_cast<KomaLineartShape*>(shape)) {
+            const qreal determinant = image->xRes() * image->yRes() * shape->absoluteTransformation().determinant();
+            lineart->prerender(qSqrt(qAbs(determinant)));
+        }
+        if (KoShapeContainer *container = dynamic_cast<KoShapeContainer*>(shape)) {
+            Q_FOREACH (KoShape *child, container->shapes()) {
+                prerender(child);
+            }
+        }
+    };
+    Q_FOREACH (KoShape *shape, shapes) {
+        prerender(shape);
     }
 
     return true;

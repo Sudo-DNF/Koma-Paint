@@ -522,7 +522,9 @@ void KisAllTagsModel::closeQuery()
 
 void KisAllTagsModel::addStorage(const QString &location)
 {
-    Q_UNUSED(location)
+    if (!KisResourceLocator::instance()->storageHasContent(location)) {
+        return;
+    }
     beginResetModel();
     resetQuery();
     endResetModel();

@@ -321,6 +321,8 @@ KisViewManager::KisViewManager(QWidget *parent, KisKActionCollection *_actionCol
     this->showHideScrollbars();
 
     d->toolManager.initializeToolActions();
+    // Views switch to the brush when they are created (see KisView::setViewManager()).
+    d->toolManager.setDefaultTool(QStringLiteral("KritaShape/KisToolBrush"));
 
     connect(&d->toolManager, SIGNAL(inputDeviceChanged(KoInputDevice)),
             d->controlFrame.paintopBox(), SLOT(slotInputDeviceChanged(KoInputDevice)));

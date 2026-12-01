@@ -19,6 +19,7 @@ public:
 
     bool writeTile(KisTileSP tile, KisPaintDeviceWriter &store) override;
     bool readTile(QIODevice *io, KisTiledDataManager *dm) override;
+    bool readTiles(QIODevice *io, KisTiledDataManager *dm, quint32 numTiles) override;
 
 
     void compressTileData(KisTileData *tileData,quint8 *buffer,
@@ -33,6 +34,10 @@ private:
     qint32 maxHeaderLength();
 
     QString getHeader(KisTileSP tile, qint32 compressedSize);
+
+    /// As decompressTileData(), with a linearization buffer of its own, so that it can run on any thread.
+    bool decompressTileData(const quint8 *buffer, qint32 bufferSize, KisTileData *tileData,
+                            QByteArray &linearizationBuffer) const;
 
     void prepareWorkBuffers(qint32 tileDataSize);
     void prepareStreamingBuffer(qint32 tileDataSize);

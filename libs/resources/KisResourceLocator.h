@@ -374,6 +374,14 @@ private:
     QList<KisResourceStorageSP> storages() const;
 
     KisResourceStorageSP storageByLocation(const QString &location) const;
+
+    /**
+     * Whether the storage at @p location (as sent by storageAdded()) holds
+     * any resources or tags. Models use it to skip refreshing for storages
+     * that add nothing, such as the ones every new or opened document adds.
+     * True if the storage is not known.
+     */
+    bool storageHasContent(const QString &location) const;
     KisResourceStorageSP folderStorage() const;
     KisResourceStorageSP memoryStorage() const;
     KisResourceStorageSP fontStorage() const;

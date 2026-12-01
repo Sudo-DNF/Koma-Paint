@@ -73,6 +73,8 @@ public:
     KoInputDevice inputDevice;
 
     bool layerExplicitlyDisabled;
+
+    QString defaultToolId; // the tool new canvases start with, see setDefaultTool()
 };
 
 /// \internal

@@ -7,6 +7,12 @@
 #include "kis_tile_compressor_2.h"
 #include "kis_lzf_compression.h"
 #include <QIODevice>
+#include <QSemaphore>
+#include <QSharedPointer>
+#include <QThread>
+#include <QThreadPool>
+#include <atomic>
+#include <vector>
 #include "kis_paint_device_writer.h"
 #define TILE_DATA_SIZE(pixelSize) ((pixelSize) * KisTileData::WIDTH * KisTileData::HEIGHT)
 
@@ -78,6 +84,87 @@ bool KisTileCompressor2::readTile(QIODevice *stream, KisTiledDataManager *dm)
         return res;
     }
     return false;
+}
+
+bool KisTileCompressor2::readTiles(QIODevice *stream, KisTiledDataManager *dm, quint32 numTiles)
+{
+    const qint32 tileDataSize = TILE_DATA_SIZE(pixelSize(dm));
+
+    /**
+     * The tiles are read from the stream in batches, and each batch is
+     * decompressed in parallel: decompressing is most of the time a
+     * document takes to load. The calling thread decompresses tiles too,
+     * and helpers only take the tiles no one has taken yet, so the call
+     * never waits for a helper that has not started.
+     */
+    struct Batch {
+        struct Tile {
+            KisTileSP tile;
+            QByteArray data;
+        };
+        std::vector<Tile> tiles;
+        std::atomic<int> next {0};
+        std::atomic<bool> success {true};
+        QSemaphore done;
+    };
+
+    auto decompressAll = [this, tileDataSize](Batch &batch) {
+        QByteArray linearizationBuffer;
+        for (int i = batch.next++; i < int(batch.tiles.size()); i = batch.next++) {
+            Batch::Tile &entry = batch.tiles[i];
+            entry.tile->lockForWrite();
+            if (!decompressTileData(reinterpret_cast<const quint8*>(entry.data.constData()), entry.data.size(),
+                                    entry.tile->tileData(), linearizationBuffer)) {
+                batch.success = false;
+            }
+            entry.tile->unlockForWrite();
+            entry.data = QByteArray();
+            batch.done.release();
+        }
+    };
+
+    const quint32 batchSize = 512;
+    const int maxHelpers = qMax(0, QThread::idealThreadCount() - 1);
+    bool success = true;
+
+    for (quint32 first = 0; first < numTiles; first += batchSize) {
+        QSharedPointer<Batch> batch(new Batch);
+        const quint32 count = qMin(batchSize, numTiles - first);
+        batch->tiles.reserve(count);
+
+        for (quint32 i = 0; i < count; i++) {
+            const QByteArray header = stream->readLine(maxHeaderLength());
+            QList<QByteArray> headerItems = header.trimmed().split(',');
+            if (headerItems.size() != 4) {
+                success = false;
+                continue;
+            }
+            const qint32 x = headerItems.takeFirst().toInt();
+            const qint32 y = headerItems.takeFirst().toInt();
+            headerItems.takeFirst(); // the compression name
+            const qint32 dataSize = headerItems.takeFirst().toInt();
+
+            QByteArray data = stream->read(dataSize);
+            if (dataSize < 1 || dataSize > tileDataSize + 1 || data.size() != dataSize) {
+                success = false;
+                continue;
+            }
+            batch->tiles.push_back({dm->getTile(xToCol(dm, x), yToRow(dm, y), true), std::move(data)});
+        }
+
+        const int helpers = qMin(maxHelpers, int(batch->tiles.size() / 32));
+        for (int i = 0; i < helpers; i++) {
+            QThreadPool::globalInstance()->start([batch, decompressAll]() {
+                decompressAll(*batch);
+            });
+        }
+        decompressAll(*batch);
+        batch->done.acquire(int(batch->tiles.size()));
+        if (!batch->success) {
+            success = false;
+        }
+    }
+    return success;
 }
 
 void KisTileCompressor2::prepareStreamingBuffer(qint32 tileDataSize)
@@ -161,6 +248,33 @@ bool KisTileCompressor2::decompressTileData(quint8 *buffer,
     }
     return false;
 
+}
+
+bool KisTileCompressor2::decompressTileData(const quint8 *buffer, qint32 bufferSize, KisTileData *tileData,
+                                            QByteArray &linearizationBuffer) const
+{
+    const qint32 pixelSize = tileData->pixelSize();
+    const qint32 tileDataSize = TILE_DATA_SIZE(pixelSize);
+
+    if (buffer[0] == COMPRESSED_DATA_FLAG) {
+        if (linearizationBuffer.size() < tileDataSize) {
+            linearizationBuffer.resize(tileDataSize);
+        }
+        const qint32 bytesWritten = m_compression->decompress(buffer + 1, bufferSize - 1,
+                                                              (quint8*)linearizationBuffer.data(), tileDataSize);
+        if (bytesWritten == tileDataSize) {
+            KisAbstractCompression::delinearizeColors((quint8*)linearizationBuffer.data(),
+                                                      tileData->data(),
+                                                      tileDataSize, pixelSize);
+            return true;
+        }
+        return false;
+    }
+    if (bufferSize - 1 < tileDataSize) {
+        return false;
+    }
+    memcpy(tileData->data(), buffer + 1, tileDataSize);
+    return true;
 }
 
 qint32 KisTileCompressor2::tileDataBufferSize(KisTileData *tileData)

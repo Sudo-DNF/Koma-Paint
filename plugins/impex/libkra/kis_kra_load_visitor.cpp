@@ -124,8 +124,17 @@ void KisKraLoadVisitor::setExternalUri(const QString &uri)
     m_uri = uri;
 }
 
+void KisKraLoadVisitor::setSkippedLayers(const QSet<const KisNode*> &layers)
+{
+    m_skippedLayers = layers;
+}
+
 bool KisKraLoadVisitor::visit(KisExternalLayer * layer)
 {
+    if (m_skippedLayers.contains(layer)) {
+        return true;
+    }
+
     bool result = false;
 
     if (auto *referencesLayer = dynamic_cast<KisReferenceImagesLayer*>(layer)) {

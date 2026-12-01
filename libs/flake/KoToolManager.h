@@ -183,6 +183,14 @@ public:
     QString preferredToolForSelection(const QList<KoShape*> &shapes);
 
     /**
+     * Sets the tool a new canvas starts with. Without one, it starts with
+     * the main tool of the highest priority. Applications that switch every
+     * new canvas to a tool of their own should set it: activating a tool
+     * creates its option widgets, which can take a while.
+     */
+    void setDefaultTool(const QString &id);
+
+    /**
      * Returns the list of toolActions for the current tools.
      * @returns lists of toolActions for the current tools.
      */

@@ -13,3 +13,14 @@ KisAbstractTileCompressor::KisAbstractTileCompressor()
 KisAbstractTileCompressor::~KisAbstractTileCompressor()
 {
 }
+
+bool KisAbstractTileCompressor::readTiles(QIODevice *stream, KisTiledDataManager *dm, quint32 numTiles)
+{
+    bool success = true;
+    for (quint32 i = 0; i < numTiles; i++) {
+        if (!readTile(stream, dm)) {
+            success = false;
+        }
+    }
+    return success;
+}

@@ -7,6 +7,7 @@
 #include "tool/KomaLineartPreview.h"
 
 #include <QDomElement>
+#include <QHash>
 #include <QCache>
 #include <QStringList>
 #include <QtMath>
@@ -36,6 +37,8 @@
 #include <KoColorSpaceRegistry.h>
 #include <KoLocalStrokeCanvasResources.h>
 #include <brushengine/kis_paint_information.h>
+#include <brushengine/KisPerStrokeRandomSource.h>
+#include <kis_random_source.h>
 #include <brushengine/kis_paintop_preset.h>
 #include <brushengine/kis_paintop_settings.h>
 #include <kis_distance_information.h>
@@ -63,6 +66,39 @@ constexpr qreal minimumWidth = 0.05;
 
 /// Cubic Bezier constant for a quarter circle.
 constexpr qreal kappa = 0.5522847498;
+
+/**
+ * Random sources for painting a line with its brush. Brushes with random
+ * dynamics (fuzzy rotation, scatter...) need them, and a KisPaintInformation
+ * without them logs a warning with a backtrace for every dab, which made
+ * documents with many lines take a minute to open. Seeding them from the
+ * line's points keeps every render of a line the same.
+ */
+struct LineartRandomSources {
+    KisRandomSourceSP random;
+    KisPerStrokeRandomSourceSP perStroke;
+
+    explicit LineartRandomSources(const QVector<KomaLineartPoint> &points, int salt = 0)
+    {
+        // Quantized, so that rounding when the line is saved and loaded
+        // again does not give it another seed.
+        auto quantized = [](qreal value) { return qRound64(value * 1024.0); };
+        size_t seed = qHash(salt);
+        for (const KomaLineartPoint &point : points) {
+            seed = qHashMulti(seed, quantized(point.position.x()), quantized(point.position.y()),
+                              quantized(point.width));
+        }
+        random = new KisRandomSource(int(seed & 0x7fffffff));
+        perStroke = new KisPerStrokeRandomSource(int((seed >> 31) & 0x7fffffff));
+    }
+
+    KisPaintInformation apply(KisPaintInformation info) const
+    {
+        info.setRandomSource(random);
+        info.setPerStrokeRandomSource(perStroke);
+        return info;
+    }
+};
 
 const QString lineartType = QStringLiteral("komapaint-lineart");
 const QString lineartAttribute = QStringLiteral("krita:lineart");
@@ -220,6 +256,13 @@ QThreadPool &piecePool()
     return pool;
 }
 
+/// The thread pool lines render on in the background while documents load.
+QThreadPool &prerenderPool()
+{
+    static QThreadPool pool;
+    return pool;
+}
+
 struct BrushRenderContext {
     KisPaintOpPresetSP source;   ///< The snapshot the context paints with.
     qreal paintOpSize {0};
@@ -261,15 +304,17 @@ public:
         return nullptr;
     }
 
+    /// Makes sure the contexts are released while the application still runs.
+    void registerRelease()
+    {
+        QMutexLocker locker(&m_mutex);
+        registerReleaseLocked();
+    }
+
     void giveBack(std::unique_ptr<BrushRenderContext> context)
     {
         QMutexLocker locker(&m_mutex);
-        if (!m_releaseRegistered) {
-            // Release the contexts while the application still runs: images
-            // and brush engines must not outlive the resource registries.
-            qAddPostRoutine(&BrushRenderContextPool::releaseAll);
-            m_releaseRegistered = true;
-        }
+        registerReleaseLocked();
         m_idle.push_back(std::move(context));
         // Enough for every rendering thread to keep its most recent brush.
         const size_t limit = size_t(qMax(2, QThread::idealThreadCount()) * 2);
@@ -279,8 +324,21 @@ public:
     }
 
 private:
+    void registerReleaseLocked()
+    {
+        if (!m_releaseRegistered) {
+            // Release the contexts while the application still runs: images
+            // and brush engines must not outlive the resource registries.
+            qAddPostRoutine(&BrushRenderContextPool::releaseAll);
+            m_releaseRegistered = true;
+        }
+    }
+
     static void releaseAll()
     {
+        // Background renders use contexts too; let them finish first.
+        prerenderPool().clear();
+        prerenderPool().waitForDone();
         BrushRenderContextPool &pool = instance();
         std::vector<std::unique_ptr<BrushRenderContext>> idle;
         {
@@ -602,6 +660,19 @@ QRectF KomaLineartShape::boundingRect() const
     return bounds;
 }
 
+struct KomaLineartShape::RenderInput {
+    KisPaintOpPresetSP brush;
+    QVector<KomaLineartPoint> centerline;
+    QRectF outlineBounds;
+    qreal fullPressureWidth {1.0};
+    QColor color;
+};
+
+KomaLineartShape::RenderInput KomaLineartShape::renderInput() const
+{
+    return {m_brush, m_centerline, outline().boundingRect(), m_fullPressureWidth, lineColor()};
+}
+
 void KomaLineartShape::paint(QPainter &painter) const
 {
     if (!m_brush || m_centerline.isEmpty()) {
@@ -649,7 +720,7 @@ void KomaLineartShape::paint(QPainter &painter) const
         }
         if (!haveRender) {
             QRectF rect;
-            const QImage image = renderWithBrush(scale, &rect);
+            const QImage image = renderWithBrush(renderInput(), scale, &rect);
             if (!image.isNull()) {
                 render = makeCachedLineartRender(image, rect, scale);
                 haveRender = true;
@@ -670,10 +741,58 @@ void KomaLineartShape::paint(QPainter &painter) const
     painter.restore();
 }
 
-QImage KomaLineartShape::renderWithBrush(qreal scale, QRectF *localRect) const
+void KomaLineartShape::prerender(qreal scale)
 {
-    const qreal margin = m_fullPressureWidth * 0.75 + 2.0 / scale;
-    const QRectF bounds = outline().boundingRect().adjusted(-margin, -margin, margin, margin);
+    if (!m_brush || m_centerline.isEmpty() || scale <= 0) {
+        return;
+    }
+    QSharedPointer<RenderCache> cache;
+    {
+        QMutexLocker locker(&m_cacheMutex);
+        if (m_interactivePieces) {
+            return;
+        }
+        cache = m_renderCache;
+    }
+    BrushRenderContextPool::instance().registerRelease();
+    const RenderInput input = renderInput();
+    // Long and wide lines take longest; starting them first keeps one of
+    // them from being left to render alone at the end.
+    qreal length = 0;
+    for (int i = 1; i < input.centerline.size(); ++i) {
+        length += kisDistance(input.centerline[i - 1].position, input.centerline[i].position);
+    }
+    const int priority = int(qBound(0.0, length * input.fullPressureWidth * scale * scale, 1e9));
+
+    // Holds the cache's mutex while rendering, like paint(): a paint that
+    // comes first renders the line itself, one that comes later waits for
+    // this render and uses it.
+    prerenderPool().start([input, cache, scale]() {
+        QMutexLocker locker(&cache->mutex);
+        LineartRenderStore &store = renderStore();
+        {
+            QMutexLocker storeLocker(&store.mutex);
+            const CachedLineartRender *cached = store.renders.object(cache->id);
+            if (cached && qFuzzyCompare(cached->scale, scale)) {
+                return;
+            }
+        }
+        QRectF rect;
+        const QImage image = renderWithBrush(input, scale, &rect);
+        if (image.isNull()) {
+            return;
+        }
+        const CachedLineartRender render = makeCachedLineartRender(image, rect, scale);
+        const int cost = int(qMax<qint64>(1, (render.sizeInBytes() + 1023) / 1024));
+        QMutexLocker storeLocker(&store.mutex);
+        store.renders.insert(cache->id, new CachedLineartRender(render), cost);
+    }, priority);
+}
+
+QImage KomaLineartShape::renderWithBrush(const RenderInput &input, qreal scale, QRectF *localRect)
+{
+    const qreal margin = input.fullPressureWidth * 0.75 + 2.0 / scale;
+    const QRectF bounds = input.outlineBounds.adjusted(-margin, -margin, margin, margin);
 
     // Keep very large or very zoomed renders within a sane size.
     constexpr qreal maximumPixels = 4096.0 * 4096.0;
@@ -686,10 +805,10 @@ QImage KomaLineartShape::renderWithBrush(qreal scale, QRectF *localRect) const
     const int width = qMax(1, qCeil(bounds.width() * renderScale));
     const int height = qMax(1, qCeil(bounds.height() * renderScale));
 
-    const qreal paintOpSize = m_fullPressureWidth * renderScale;
-    const QColor color = lineColor();
+    const qreal paintOpSize = input.fullPressureWidth * renderScale;
     BrushRenderContextPool &pool = BrushRenderContextPool::instance();
-    std::unique_ptr<BrushRenderContext> context = acquireBrushContext(m_brush, paintOpSize, color, width, height);
+    std::unique_ptr<BrushRenderContext> context =
+            acquireBrushContext(input.brush, paintOpSize, input.color, width, height);
     if (!context) {
         return QImage();
     }
@@ -697,13 +816,14 @@ QImage KomaLineartShape::renderWithBrush(qreal scale, QRectF *localRect) const
     KisPaintDeviceSP device = context->layer->paintDevice();
 
     // Widths map back to the pen pressure the line was drawn with.
+    const LineartRandomSources randomSources(input.centerline);
     auto paintInfo = [&](const KomaLineartPoint &point) {
-        const qreal share = point.width / m_fullPressureWidth;
+        const qreal share = point.width / input.fullPressureWidth;
         const qreal pressure = qBound(0.0, (share - minimumPressureShare) / (1.0 - minimumPressureShare), 1.0);
-        return KisPaintInformation((point.position - bounds.topLeft()) * renderScale, pressure);
+        return randomSources.apply(KisPaintInformation((point.position - bounds.topLeft()) * renderScale, pressure));
     };
 
-    const QVector<KomaLineartPoint> dense = densify(m_centerline, qMax(0.5 / renderScale, minimumWidth));
+    const QVector<KomaLineartPoint> dense = densify(input.centerline, qMax(0.5 / renderScale, minimumWidth));
     KisDistanceInformation distance;
     brushPainter.paintAt(paintInfo(dense.first()), &distance);
     for (int i = 1; i < dense.size(); ++i) {
@@ -787,10 +907,11 @@ QVector<QPair<QRectF, QImage>> KomaLineartShape::renderInteractive(qreal scale) 
         }
         KisPainter &brushPainter = *context->painter;
         KisDistanceInformation distance;
-        brushPainter.paintAt(paintInfo(job.samples.first(), job.pixelRect.topLeft()), &distance);
+        const LineartRandomSources randomSources(m_centerline, job.index);
+        brushPainter.paintAt(randomSources.apply(paintInfo(job.samples.first(), job.pixelRect.topLeft())), &distance);
         for (int i = 1; i < job.samples.size(); ++i) {
-            brushPainter.paintLine(paintInfo(job.samples[i - 1], job.pixelRect.topLeft()),
-                                   paintInfo(job.samples[i], job.pixelRect.topLeft()), &distance);
+            brushPainter.paintLine(randomSources.apply(paintInfo(job.samples[i - 1], job.pixelRect.topLeft())),
+                                   randomSources.apply(paintInfo(job.samples[i], job.pixelRect.topLeft())), &distance);
         }
         finishBrushJobs(*context);
         brushPainter.takeDirtyRegion();
@@ -1401,6 +1522,34 @@ bool KomaLineartShape::saveSvg(SvgSavingContext &context)
     return true;
 }
 
+namespace
+{
+/**
+ * The brush snapshot for lines loaded with @p preset. Lines loaded with the
+ * same preset share one snapshot, as lines drawn in one stroke do: taking a
+ * snapshot for each line made loading slow, and lines with one snapshot
+ * reuse each other's render contexts.
+ */
+KisPaintOpPresetSP sharedLoadingSnapshot(const KisPaintOpPresetSP &preset)
+{
+    static QMutex mutex;
+    static QHash<QPair<const KisPaintOpPreset*, QString>, QWeakPointer<KisPaintOpPreset>> snapshots;
+
+    const QPair<const KisPaintOpPreset*, QString> key(preset.data(), preset->md5Sum());
+    QMutexLocker locker(&mutex);
+    KisPaintOpPresetSP snapshot = snapshots.value(key).toStrongRef();
+    if (!snapshot) {
+        // Forget snapshots no line uses any more.
+        for (auto it = snapshots.begin(); it != snapshots.end();) {
+            it = it.value().isNull() ? snapshots.erase(it) : std::next(it);
+        }
+        snapshot = KomaLineartShape::brushSnapshot(preset, Qt::black);
+        snapshots.insert(key, snapshot);
+    }
+    return snapshot;
+}
+}
+
 bool KomaLineartShape::loadSvg(const QDomElement &element, SvgLoadingContext &context)
 {
     Q_UNUSED(context);
@@ -1437,7 +1586,7 @@ bool KomaLineartShape::loadSvg(const QDomElement &element, SvgLoadingContext &co
         m_brushName = brushName;
         m_brushMd5 = brushMd5;
         if (preset) {
-            m_brush = brushSnapshot(preset, Qt::black);
+            m_brush = sharedLoadingSnapshot(preset);
         }
         // The brush never paints wider than at full pressure. Adjust Line
         // Width used to scale widths far past that, which only grew the

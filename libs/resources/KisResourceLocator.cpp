@@ -1148,6 +1148,29 @@ KisResourceStorageSP KisResourceLocator::storageByLocation(const QString &locati
     return storage;
 }
 
+bool KisResourceLocator::storageHasContent(const QString &location) const
+{
+    KisResourceStorageSP storage;
+    Q_FOREACH (const QString &key, QStringList({location, makeStorageLocationAbsolute(location)})) {
+        if (d->storages.contains(key)) {
+            storage = d->storages.value(key);
+            break;
+        }
+    }
+    if (!storage) {
+        return true;
+    }
+
+    Q_FOREACH (const QString &type, KisResourceLoaderRegistry::instance()->resourceTypes()) {
+        QSharedPointer<KisResourceStorage::ResourceIterator> resources = storage->resources(type);
+        QSharedPointer<KisResourceStorage::TagIterator> tags = storage->tags(type);
+        if ((resources && resources->hasNext()) || (tags && tags->hasNext())) {
+            return true;
+        }
+    }
+    return false;
+}
+
 KisResourceStorageSP KisResourceLocator::folderStorage() const
 {
     return storageByLocation(d->resourceLocation);

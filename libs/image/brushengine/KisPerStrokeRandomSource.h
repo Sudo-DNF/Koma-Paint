@@ -18,6 +18,8 @@ class KRITAIMAGE_EXPORT KisPerStrokeRandomSource : public KisShared
 {
 public:
     KisPerStrokeRandomSource();
+    /// A source with a fixed @p seed, for strokes that must render the same every time.
+    explicit KisPerStrokeRandomSource(int seed);
     KisPerStrokeRandomSource(const KisPerStrokeRandomSource &rhs);
 
     ~KisPerStrokeRandomSource();

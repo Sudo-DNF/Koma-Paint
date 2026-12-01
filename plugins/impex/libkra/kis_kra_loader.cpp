@@ -53,6 +53,7 @@
 #include <kis_selection.h>
 #include <kis_selection_mask.h>
 #include <kis_shape_layer.h>
+#include <kis_layer_utils.h>
 #include <kis_transparency_mask.h>
 #include <kis_layer_composition.h>
 #include <kis_file_layer.h>
@@ -498,6 +499,21 @@ void KisKraLoader::loadBinaryData(KoStore * store, KisImageSP image, const QStri
     if (external) {
         visitor.setExternalUri(uri);
     }
+
+    // Vector layers load first: lineart starts rendering with its brush as
+    // it loads, so it renders while the other layers load.
+    QSet<const KisNode*> vectorLayers;
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&vectorLayers](KisNodeSP node) {
+        if (dynamic_cast<KisShapeLayer*>(node.data())) {
+            vectorLayers.insert(node.data());
+        }
+    });
+    KisLayerUtils::recursiveApplyNodes(image->root(), [&visitor, &vectorLayers](KisNodeSP node) {
+        if (vectorLayers.contains(node.data())) {
+            node->accept(visitor);
+        }
+    });
+    visitor.setSkippedLayers(vectorLayers);
 
     image->rootLayer()->accept(visitor);
     if (!visitor.errorMessages().isEmpty()) {

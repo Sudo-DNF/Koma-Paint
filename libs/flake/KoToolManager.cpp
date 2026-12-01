@@ -310,6 +310,11 @@ QString KoToolManager::preferredToolForSelection(const QList<KoShape*> &shapes)
     return toolType;
 }
 
+void KoToolManager::setDefaultTool(const QString &id)
+{
+    d->defaultToolId = id;
+}
+
 void KoToolManager::initializeCurrentToolForCanvas()
 {
     KIS_ASSERT_RECOVER_RETURN(d->canvasData);
@@ -726,10 +731,15 @@ void KoToolManager::Private::attachCanvas(KoCanvasController *controller)
     }
 
     if (cd->activeTool == 0) {
-        // no active tool, so we activate the highest priority main tool
+        // no active tool, so we activate the default tool, or else the
+        // highest priority main tool
         int highestPriority = INT_MAX;
         KoToolAction * helper = 0;
         Q_FOREACH (KoToolAction * th, toolActionList) {
+            if (!defaultToolId.isEmpty() && th->id() == defaultToolId) {
+                helper = th;
+                break;
+            }
             if (th->section() == ToolBoxSection::Main) {
                 if (th->priority() < highestPriority) {
                     highestPriority = qMin(highestPriority, th->priority());

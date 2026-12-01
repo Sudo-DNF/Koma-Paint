@@ -8,6 +8,8 @@
 #ifndef KIS_KRA_LOAD_VISITOR_H_
 #define KIS_KRA_LOAD_VISITOR_H_
 
+#include <QSet>
+
 #include <QStringList>
 
 // kritaimage
@@ -37,6 +39,9 @@ public:
 
 public:
     void setExternalUri(const QString &uri);
+
+    /// Layers the visitor passes over, with their masks: ones loaded already.
+    void setSkippedLayers(const QSet<const KisNode*> &layers);
 
     bool visit(KisNode*) override {
         return true;
@@ -97,6 +102,7 @@ private:
     QStringList m_warningMessages;
     KoShapeControllerBase *m_shapeController;
     QMap<QString, const KoColorProfile *> m_profileCache;
+    QSet<const KisNode*> m_skippedLayers;
 };
 
 #endif // KIS_KRA_LOAD_VISITOR_H_

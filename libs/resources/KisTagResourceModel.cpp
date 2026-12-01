@@ -510,7 +510,9 @@ int KisAllTagResourceModel::isResourceTagged(const KisTagSP tag, const int resou
 
 void KisAllTagResourceModel::addStorage(const QString &location)
 {
-    Q_UNUSED(location);
+    if (!KisResourceLocator::instance()->storageHasContent(location)) {
+        return;
+    }
     beginInsertRows(QModelIndex(), rowCount(), rowCount());
     resetQuery();
     endInsertRows();
@@ -755,7 +757,12 @@ KisTagResourceModel::KisTagResourceModel(const QString &resourceType, QObject *p
     d->sourceModel = KisResourceModelProvider::tagResourceModel(resourceType);
     setSourceModel(d->sourceModel);
 
-    connect(KisResourceLocator::instance(), SIGNAL(storageAdded(const QString &)), this, SLOT(storageChanged(const QString &)));
+    connect(KisResourceLocator::instance(), &KisResourceLocator::storageAdded, this, [this](const QString &location) {
+        // Every opened document adds empty storages; they change nothing here.
+        if (KisResourceLocator::instance()->storageHasContent(location)) {
+            storageChanged(location);
+        }
+    });
     connect(KisResourceLocator::instance(), SIGNAL(storageRemoved(const QString &)), this, SLOT(storageChanged(const QString &)));
     connect(KisStorageModel::instance(), SIGNAL(storageEnabled(const QString &)), this, SLOT(storageChanged(const QString &)));
     connect(KisStorageModel::instance(), SIGNAL(storageDisabled(const QString &)), this, SLOT(storageChanged(const QString &)));
