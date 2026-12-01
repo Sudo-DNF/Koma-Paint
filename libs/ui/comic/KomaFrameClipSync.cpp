@@ -6,6 +6,7 @@
 #include "KomaFrameClipSync.h"
 
 #include <KomaComicNodeRoles.h>
+#include <KoShape.h>
 #include <kis_node.h>
 
 #include "KomaFrameFolder.h"
@@ -44,6 +45,15 @@ void KomaFrameClipSync::follow(KisNodeSP node)
         break;
     case Role::Frame:
         requestSync(node);
+        break;
+    case Role::EffectLines:
+        // Effect lines are redrawn from their settings, so loaded ones are
+        // kept from being moved with the Object tool too.
+        if (KisShapeLayer *layer = dynamic_cast<KisShapeLayer*>(node.data())) {
+            for (KoShape *shape : layer->shapes()) {
+                shape->setSelectable(false);
+            }
+        }
         break;
     case Role::None:
     case Role::BalloonLayer:

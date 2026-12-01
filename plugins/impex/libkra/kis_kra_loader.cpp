@@ -1035,6 +1035,9 @@ KisNodeSP KisKraLoader::loadNode(const QDomElement& element, KisImageSP image)
         layer->setDraft(element.attribute(DRAFT_LAYER, "0") != "0");
     }
     KomaComicNodeRoles::setRole(node.data(), KomaComicNodeRoles::roleFromName(element.attribute(COMIC_ROLE)));
+    if (element.hasAttribute(EFFECT_LINES)) {
+        node->setNodeProperty(KomaComicNodeRoles::effectLinesPropertyName(), element.attribute(EFFECT_LINES));
+    }
 
     if (node->inherits("KisLayer") || node->inherits("KisColorizeMask")) {
         QString compositeOpName = element.attribute(COMPOSITE_OP, "normal");

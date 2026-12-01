@@ -1,0 +1,258 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Koma Paint contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "KomaEffectLinesTest.h"
+
+#include <QPainterPath>
+#include <QTemporaryDir>
+#include <QtMath>
+
+#include <KoColorSpaceRegistry.h>
+#include <KoPathShape.h>
+#include <KomaComicNodeRoles.h>
+#include <kis_image.h>
+#include <kis_layer_utils.h>
+#include <kis_paint_layer.h>
+#include <kis_undo_adapter.h>
+#include <kistest.h>
+#include <kundo2command.h>
+#include <kundo2stack.h>
+
+#include "KisDocument.h"
+#include "KisPart.h"
+#include "comic/KomaEffectLines.h"
+#include "comic/KomaFrameFolder.h"
+#include "flake/kis_shape_layer.h"
+
+using namespace KomaEffectLines;
+
+namespace
+{
+Settings focusSettings()
+{
+    Settings s;
+    s.kind = Kind::Focus;
+    s.area = QRectF(0, 0, 400, 300);
+    s.centre = QPointF(200, 150);
+    s.radii = QSizeF(80, 50);
+    s.lineWidth = 6;
+    s.gap = 3;
+    s.seed = 7;
+    return s;
+}
+
+Settings speedSettings()
+{
+    Settings s;
+    s.kind = Kind::Speed;
+    s.area = QRectF(0, 0, 400, 300);
+    s.angle = 0;
+    s.lineWidth = 4;
+    s.gap = 10;
+    s.seed = 3;
+    return s;
+}
+
+struct EffectDocument {
+    EffectDocument()
+        : doc(KisPart::instance()->createDocument())
+    {
+        doc->setFileBatchMode(true);
+        image = new KisImage(doc->createUndoStore(), 400, 300, KoColorSpaceRegistry::instance()->rgb8(), "effects");
+        image->setResolution(1.0, 1.0);
+        doc->setCurrentImage(image);
+        art = new KisPaintLayer(image, "art", OPACITY_OPAQUE_U8);
+        image->addNode(art, image->root());
+        image->waitForDone();
+    }
+    QScopedPointer<KisDocument> doc;
+    KisImageSP image;
+    KisNodeSP art;
+};
+}
+
+void KomaEffectLinesTest::testFocusLinesLeaveTheCentreClear()
+{
+    Settings s = focusSettings();
+    s.gapDisarray = 0;
+    s.grouping = false;
+    const QPainterPath lines = generate(s);
+    // One line every 3 degrees.
+    QCOMPARE(lines.toSubpathPolygons().size(), 120);
+    // Nothing inside the clear ellipse; lines reach out to the area's edge.
+    for (int i = 0; i < 36; ++i) {
+        const qreal a = qDegreesToRadians(i * 10.0);
+        QVERIFY(!lines.contains(s.centre + QPointF(0.9 * 80 * qCos(a), 0.9 * 50 * qSin(a))));
+    }
+    QVERIFY(lines.boundingRect().contains(s.area));
+
+    // Full length with no variation: every line reaches the ellipse.
+    s.lengthDisarray = 0;
+    const QPainterPath full = generate(s);
+    QRectF tips;
+    for (const QPolygonF &line : full.toSubpathPolygons()) {
+        tips |= QRectF(line[1], QSizeF(0.001, 0.001));
+    }
+    QVERIFY(qAbs(tips.width() - 160) < 2);
+    QVERIFY(qAbs(tips.height() - 100) < 2);
+}
+
+void KomaEffectLinesTest::testSameSeedDrawsSameLines()
+{
+    const Settings s = focusSettings();
+    QCOMPARE(generate(s), generate(s));
+    Settings other = s;
+    other.seed = 8;
+    QVERIFY(generate(other) != generate(s));
+}
+
+void KomaEffectLinesTest::testSpeedLinesRunAlongTheAngle()
+{
+    Settings s = speedSettings();
+    s.gapDisarray = 0;
+    const QPainterPath lines = generate(s);
+    const QList<QPolygonF> polygons = lines.toSubpathPolygons();
+    QCOMPARE(polygons.size(), 30);
+    for (const QPolygonF &line : polygons) {
+        const QRectF bounds = line.boundingRect();
+        QVERIFY(bounds.height() <= 4.01);
+        QVERIFY(bounds.width() > 10);
+    }
+
+    // At 90 degrees they run down the area instead.
+    s.angle = 90;
+    for (const QPolygonF &line : generate(s).toSubpathPolygons()) {
+        QVERIFY(line.boundingRect().width() <= 4.01);
+    }
+
+    // Lines anchored at the start all begin at the area's edge.
+    s.angle = 0;
+    s.anchor = Anchor::Start;
+    for (const QPolygonF &line : generate(s).toSubpathPolygons()) {
+        QVERIFY(line.boundingRect().left() < 0);
+        QVERIFY(line.boundingRect().right() < 400);
+    }
+}
+
+void KomaEffectLinesTest::testGroupingLeavesGaps()
+{
+    Settings s = speedSettings();
+    s.gapDisarray = 0;
+    s.grouping = true;
+    s.groupSize = 5;
+    s.groupGap = 5;
+    // Bunches of five lines, then five missing.
+    const int count = generate(s).toSubpathPolygons().size();
+    QVERIFY(count >= 14 && count <= 16);
+}
+
+void KomaEffectLinesTest::testSettingsRoundTrip()
+{
+    for (Settings s : {focusSettings(), speedSettings()}) {
+        s.color = QColor(10, 20, 30, 200);
+        s.grouping = true;
+        s.groupSize = 7;
+        s.anchor = Anchor::End;
+        s.angle = s.kind == Kind::Speed ? 30 : 0;
+        bool ok = false;
+        const Settings read = Settings::fromString(s.toString(), &ok);
+        QVERIFY(ok);
+        QCOMPARE(read.toString(), s.toString());
+        QCOMPARE(generate(read), generate(s));
+    }
+    bool ok = true;
+    Settings::fromString(QStringLiteral("not settings"), &ok);
+    QVERIFY(!ok);
+}
+
+void KomaEffectLinesTest::testLayerIsAddedAndChangedWithUndo()
+{
+    EffectDocument d;
+    KisNodeSP layer;
+    d.image->undoAdapter()->addCommand(addLayerCommand(d.image, d.doc->shapeController(), d.art, focusSettings(), &layer));
+    d.image->waitForDone();
+    QVERIFY(isEffectLinesLayer(layer));
+    QCOMPARE(layer->parent(), d.image->root());
+    QCOMPARE(layer->prevSibling(), d.art);
+    KoPathShape *shape = linesShape(layer);
+    QVERIFY(shape);
+    QVERIFY(!shape->isSelectable());
+    QCOMPARE(shape->fillRule(), Qt::WindingFill);
+    const QRectF before = shape->absoluteOutlineRect();
+
+    Settings changed = settings(layer);
+    changed.radii = QSizeF(20, 20);
+    changed.color = Qt::red;
+    d.image->undoAdapter()->addCommand(changeCommand(layer, changed, kundo2_noi18n("change")));
+    QCOMPARE(settings(layer).toString(), changed.toString());
+    QVERIFY(!shape->outline().isEmpty());
+    // Unchanged settings need no command.
+    QVERIFY(!changeCommand(layer, changed, kundo2_noi18n("same")));
+
+    d.doc->undoStack()->undo();
+    QCOMPARE(settings(layer).toString(), focusSettings().toString());
+    QVERIFY(qAbs(shape->absoluteOutlineRect().width() - before.width()) < 0.5);
+
+    d.doc->undoStack()->undo();
+    QVERIFY(!layer->parent());
+}
+
+void KomaEffectLinesTest::testLayerGoesInsideFrameUnderBorder()
+{
+    EffectDocument d;
+    KisNodeSP frame;
+    QPainterPath panel;
+    panel.addRect(QRectF(20, 30, 200, 150));
+    d.image->undoAdapter()->addCommand(KomaFrameFolder::createFrameFolderCommand(
+        d.image, d.doc->shapeController(), d.image->root(), d.art, {panel}, KomaFrameFolder::Style(),
+        QStringLiteral("Frame"), &frame));
+    d.image->waitForDone();
+    QVERIFY(frame);
+
+    QCOMPARE(defaultArea(d.image, frame).toRect(), QRect(20, 30, 200, 150));
+    QCOMPARE(defaultArea(d.image, d.art), QRectF(0, 0, 400, 300));
+
+    Settings s = speedSettings();
+    s.area = defaultArea(d.image, frame);
+    KisNodeSP layer;
+    d.image->undoAdapter()->addCommand(addLayerCommand(d.image, d.doc->shapeController(), frame, s, &layer));
+    QCOMPARE(layer->parent(), frame);
+    QCOMPARE(layer->nextSibling(), KomaComicNodeRoles::frameBorderLayer(frame));
+}
+
+void KomaEffectLinesTest::testLayerSurvivesSaveAndReload()
+{
+    EffectDocument d;
+    KisNodeSP layer;
+    Settings s = speedSettings();
+    s.angle = 20;
+    s.color = QColor(30, 60, 90);
+    d.image->undoAdapter()->addCommand(addLayerCommand(d.image, d.doc->shapeController(), d.art, s, &layer));
+    d.image->waitForDone();
+    const QString name = layer->name();
+    const QRectF bounds = linesShape(layer)->absoluteOutlineRect();
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString kraPath = dir.filePath("effects.kra");
+    QVERIFY(d.doc->exportDocumentSync(kraPath, KisDocument::nativeFormatMimeType()));
+
+    QScopedPointer<KisDocument> reloaded(KisPart::instance()->createDocument());
+    reloaded->setFileBatchMode(true);
+    QVERIFY(reloaded->openPath(kraPath));
+    reloaded->image()->waitForDone();
+    KisNodeSP loaded = KisLayerUtils::findNodeByName(reloaded->image()->root(), name);
+    QVERIFY(isEffectLinesLayer(loaded));
+    bool ok = false;
+    QCOMPARE(settings(loaded, &ok).toString(), s.toString());
+    QVERIFY(ok);
+    KoPathShape *shape = linesShape(loaded);
+    QVERIFY(shape);
+    QCOMPARE(shape->fillRule(), Qt::WindingFill);
+    QVERIFY(!shape->isSelectable());
+    QVERIFY(qAbs(shape->absoluteOutlineRect().width() - bounds.width()) < 1);
+    QVERIFY(qAbs(shape->absoluteOutlineRect().height() - bounds.height()) < 1);
+}
+
+KISTEST_MAIN(KomaEffectLinesTest)

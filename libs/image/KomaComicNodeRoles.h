@@ -19,7 +19,9 @@ class KisBaseNode;
  * A frame border folder is a group layer (Frame) whose top child is a
  * vector layer holding the panel outlines (FrameBorder) and whose
  * transparency mask clips the folder to those panels (FrameMask). Balloons
- * are drawn on vector layers marked BalloonLayer.
+ * are drawn on vector layers marked BalloonLayer. Speed and focus lines are
+ * vector layers marked EffectLines, whose settings are kept in the node
+ * property effectLinesPropertyName() so the lines can be redrawn later.
  *
  * The role is a node property, so it is copied with the node and survives
  * undo; .kra files store it as an attribute that plain Krita ignores.
@@ -33,10 +35,14 @@ enum class Role {
     FrameBorder,
     FrameMask,
     BalloonLayer,
+    EffectLines,
 };
 
 /// The node property (and .kra attribute) holding the role.
 KRITAIMAGE_EXPORT QString propertyName();
+
+/// The node property (and .kra attribute) holding an effect lines layer's settings.
+KRITAIMAGE_EXPORT QString effectLinesPropertyName();
 
 /// The role's name as stored, empty for None.
 KRITAIMAGE_EXPORT QString roleName(Role role);

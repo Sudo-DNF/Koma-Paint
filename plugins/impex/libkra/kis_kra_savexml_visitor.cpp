@@ -357,6 +357,10 @@ void KisSaveXmlVisitor::loadLayerAttributes(const QDomElement &el, KisLayer *lay
         KomaComicNodeRoles::setRole(layer, KomaComicNodeRoles::roleFromName(el.attribute(COMIC_ROLE)));
     }
 
+    if (el.hasAttribute(EFFECT_LINES)) {
+        layer->setNodeProperty(KomaComicNodeRoles::effectLinesPropertyName(), el.attribute(EFFECT_LINES));
+    }
+
     if (el.hasAttribute(LAYER_STYLE_UUID)) {
         QString uuidString = el.attribute(LAYER_STYLE_UUID);
         QUuid uuid(uuidString);
@@ -438,6 +442,11 @@ void KisSaveXmlVisitor::saveComicRole(QDomElement &el, const KisBaseNode *node)
     const QString role = KomaComicNodeRoles::roleName(KomaComicNodeRoles::role(node));
     if (!role.isEmpty()) {
         el.setAttribute(COMIC_ROLE, role);
+    }
+    const QString effectLines =
+        node->nodeProperties().stringProperty(KomaComicNodeRoles::effectLinesPropertyName());
+    if (!effectLines.isEmpty()) {
+        el.setAttribute(EFFECT_LINES, effectLines);
     }
 }
 

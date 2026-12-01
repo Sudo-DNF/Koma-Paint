@@ -26,6 +26,7 @@ kis_add_tests(
     KomaLineartShapeTest.cpp
     KomaFrameFolderTest.cpp
     KomaBalloonTest.cpp
+    KomaEffectLinesTest.cpp
     KomaStudioHomeStoreTest.cpp
     KomaSubToolGroupPinsTest.cpp
     KomaLineartBenchmark.cpp

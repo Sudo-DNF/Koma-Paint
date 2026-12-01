@@ -18,6 +18,11 @@ QString propertyName()
     return QStringLiteral("komapaint-comic-role");
 }
 
+QString effectLinesPropertyName()
+{
+    return QStringLiteral("komapaint-effect-lines");
+}
+
 QString roleName(Role role)
 {
     switch (role) {
@@ -31,13 +36,15 @@ QString roleName(Role role)
         return QStringLiteral("frame-mask");
     case Role::BalloonLayer:
         return QStringLiteral("balloon-layer");
+    case Role::EffectLines:
+        return QStringLiteral("effect-lines");
     }
     return QString();
 }
 
 Role roleFromName(const QString &name)
 {
-    for (Role role : {Role::Frame, Role::FrameBorder, Role::FrameMask, Role::BalloonLayer}) {
+    for (Role role : {Role::Frame, Role::FrameBorder, Role::FrameMask, Role::BalloonLayer, Role::EffectLines}) {
         if (name == roleName(role)) {
             return role;
         }

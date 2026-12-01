@@ -25,6 +25,7 @@
 #include <kis_layer_utils.h>
 #include <kis_node.h>
 
+#include "KomaPathOutline.h"
 #include "flake/kis_shape_layer.h"
 
 namespace KomaBalloon
@@ -74,47 +75,6 @@ QVector<QPointF> simplified(const QVector<QPointF> &points, qreal tolerance)
     return result;
 }
 
-/// Replaces @p shape's outline with @p outline (document coordinates).
-void applyOutline(KoPathShape *shape, const QPainterPath &outline)
-{
-    const QPainterPath local = shape->absoluteTransformation().inverted().map(outline);
-    shape->update();
-    shape->clear();
-    bool open = false;
-    for (int i = 0; i < local.elementCount(); ++i) {
-        const QPainterPath::Element e = local.elementAt(i);
-        switch (e.type) {
-        case QPainterPath::MoveToElement:
-            if (open) {
-                shape->closeMerge();
-            }
-            shape->moveTo(QPointF(e.x, e.y));
-            open = true;
-            break;
-        case QPainterPath::LineToElement:
-            shape->lineTo(QPointF(e.x, e.y));
-            break;
-        case QPainterPath::CurveToElement:
-            if (i + 2 < local.elementCount()) {
-                const QPainterPath::Element c2 = local.elementAt(i + 1);
-                const QPainterPath::Element end = local.elementAt(i + 2);
-                shape->curveTo(QPointF(e.x, e.y), QPointF(c2.x, c2.y), QPointF(end.x, end.y));
-                i += 2;
-            }
-            break;
-        case QPainterPath::CurveToDataElement:
-            break;
-        }
-    }
-    if (open) {
-        shape->closeMerge();
-    }
-    // Moves the shape's origin to its new bounds and tells the text flowing
-    // inside it, if any, that it changed.
-    shape->normalize();
-    shape->update();
-}
-
 class ReshapeCommand : public KUndo2Command
 {
 public:
@@ -128,12 +88,12 @@ public:
 
     void redo() override
     {
-        applyOutline(m_shape, m_after);
+        KomaPathOutline::setOutline(m_shape, m_after);
     }
 
     void undo() override
     {
-        applyOutline(m_shape, m_before);
+        KomaPathOutline::setOutline(m_shape, m_before);
     }
 
 private:

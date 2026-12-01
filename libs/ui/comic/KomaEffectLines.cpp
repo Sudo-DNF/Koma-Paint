@@ -1,0 +1,597 @@
+/*
+ *  SPDX-FileCopyrightText: 2026 Koma Paint contributors
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "KomaEffectLines.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLineF>
+#include <QtMath>
+
+#include <KConfigGroup>
+#include <KSharedConfig>
+#include <klocalizedstring.h>
+#include <kundo2command.h>
+
+#include <KoAddRemoveShapeCommands.h>
+#include <KoColorBackground.h>
+#include <KoPathShape.h>
+#include <KoProperties.h>
+#include <KomaComicNodeRoles.h>
+#include <commands/kis_image_layer_add_command.h>
+#include <kis_command_utils.h>
+#include <kis_image.h>
+#include <kis_node.h>
+
+#include "KomaFrameFolder.h"
+#include "KomaPathOutline.h"
+#include "flake/kis_shape_layer.h"
+
+namespace KomaEffectLines
+{
+
+namespace
+{
+const char configGroup[] = "KomaEffectLineTools";
+
+/// A small, platform-independent random sequence, so a seed always draws the same lines.
+class Random
+{
+public:
+    explicit Random(quint32 seed)
+        : m_state(quint64(seed) * 0x9E3779B97F4A7C15ULL + 1)
+    {
+    }
+
+    /// A number in [0, 1).
+    qreal next()
+    {
+        // SplitMix64.
+        quint64 z = (m_state += 0x9E3779B97F4A7C15ULL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        z ^= z >> 31;
+        return qreal(z >> 11) / qreal(1ULL << 53);
+    }
+
+    /// A number in [-1, 1).
+    qreal signedNext()
+    {
+        return 2 * next() - 1;
+    }
+
+private:
+    quint64 m_state;
+};
+
+QPointF normalized(const QPointF &v)
+{
+    const qreal length = std::hypot(v.x(), v.y());
+    return length > 0 ? v / length : QPointF(1, 0);
+}
+
+QPointF perpendicular(const QPointF &v)
+{
+    return QPointF(-v.y(), v.x());
+}
+
+/// A line thick at @p base, tapering to a point at @p tip.
+void addWedge(QPainterPath &path, const QPointF &base, const QPointF &tip, qreal width)
+{
+    const QPointF across = perpendicular(normalized(base - tip)) * (width / 2);
+    path.moveTo(base + across);
+    path.lineTo(tip);
+    path.lineTo(base - across);
+    path.closeSubpath();
+}
+
+/// A line pointed at both ends, @p width wide in the middle.
+void addSpindle(QPainterPath &path, const QPointF &from, const QPointF &to, qreal width)
+{
+    const QPointF across = perpendicular(normalized(to - from)) * width;
+    const QPointF middle = (from + to) / 2;
+    // The same turning direction as addWedge, so overlapping lines add up
+    // under the non-zero fill rule instead of cancelling out.
+    path.moveTo(from);
+    path.quadTo(middle - across, to);
+    path.quadTo(middle + across, from);
+    path.closeSubpath();
+}
+
+/**
+ * Where the line through @p point in direction @p direction is inside
+ * @p rect: the parameters [enter, leave] along it. False if it misses.
+ */
+bool clipLine(const QRectF &rect, const QPointF &point, const QPointF &direction, qreal *enter, qreal *leave)
+{
+    qreal t0 = -std::numeric_limits<qreal>::max();
+    qreal t1 = std::numeric_limits<qreal>::max();
+    auto slab = [&](qreal p, qreal d, qreal low, qreal high) {
+        if (qFuzzyIsNull(d)) {
+            return p >= low && p <= high;
+        }
+        qreal a = (low - p) / d;
+        qreal b = (high - p) / d;
+        if (a > b) {
+            std::swap(a, b);
+        }
+        t0 = qMax(t0, a);
+        t1 = qMin(t1, b);
+        return t0 <= t1;
+    };
+    if (!slab(point.x(), direction.x(), rect.left(), rect.right())
+        || !slab(point.y(), direction.y(), rect.top(), rect.bottom())) {
+        return false;
+    }
+    *enter = t0;
+    *leave = t1;
+    return true;
+}
+
+/// Steps through the lines, leaving gaps between bunches when grouping.
+class Spacing
+{
+public:
+    Spacing(const Settings &settings, Random &random)
+        : m_settings(settings)
+        , m_random(random)
+    {
+        startGroup();
+    }
+
+    /// How far to move on to the next line.
+    qreal step()
+    {
+        qreal step = m_settings.gap * (1 + 0.9 * m_settings.gapDisarray * m_random.signedNext());
+        if (m_settings.grouping && --m_leftInGroup <= 0) {
+            step += m_settings.gap * qMax(0, m_settings.groupGap);
+            startGroup();
+        }
+        return step;
+    }
+
+private:
+    void startGroup()
+    {
+        const qreal size = qMax(1, m_settings.groupSize) * (1 + 0.5 * m_settings.gapDisarray * m_random.signedNext());
+        m_leftInGroup = qMax(1, qRound(size));
+    }
+
+    const Settings &m_settings;
+    Random &m_random;
+    int m_leftInGroup {0};
+};
+
+qreal lineWidth(const Settings &settings, Random &random)
+{
+    return qMax(settings.lineWidth * 0.05, settings.lineWidth * (1 - settings.widthDisarray * random.next()));
+}
+
+QPainterPath focusLines(const Settings &settings)
+{
+    QPainterPath path;
+    Random random(settings.seed);
+    Spacing spacing(settings, random);
+    const qreal first = settings.gap * random.next();
+    for (qreal degrees = first; degrees < first + 360 - settings.gap / 2; degrees += spacing.step()) {
+        const qreal a = qDegreesToRadians(degrees);
+        const QPointF rim = settings.centre + QPointF(settings.radii.width() * qCos(a), settings.radii.height() * qSin(a));
+        const QPointF outwards = rim == settings.centre ? QPointF(qCos(a), qSin(a)) : normalized(rim - settings.centre);
+
+        const qreal width = lineWidth(settings, random);
+        const qreal length = random.next(); // Drawn for every line, so a line's look never shifts the others.
+        qreal enter = 0;
+        qreal leave = 0;
+        if (!clipLine(settings.area, rim, outwards, &enter, &leave) || leave <= 0) {
+            continue;
+        }
+        enter = qMax<qreal>(0, enter);
+        const qreal available = leave - enter;
+        const qreal drawn = available * qBound(0.0, settings.length, 1.0) * (1 - settings.lengthDisarray * length);
+        if (drawn <= 0) {
+            continue;
+        }
+        // The thick end runs past the edge, so the area's border cuts it cleanly.
+        const QPointF base = rim + outwards * (leave + width);
+        const QPointF tip = rim + outwards * (leave - drawn);
+        addWedge(path, base, tip, width);
+    }
+    return path;
+}
+
+QPainterPath speedLines(const Settings &settings)
+{
+    QPainterPath path;
+    Random random(settings.seed);
+    Spacing spacing(settings, random);
+    const qreal a = qDegreesToRadians(settings.angle);
+    const QPointF along(qCos(a), qSin(a));
+    const QPointF across = perpendicular(along);
+    const QPointF centre = settings.area.center();
+    const qreal reach = (qAbs(across.x()) * settings.area.width() + qAbs(across.y()) * settings.area.height()) / 2;
+
+    for (qreal offset = -reach + settings.gap * random.next(); offset < reach; offset += spacing.step()) {
+        const qreal width = lineWidth(settings, random);
+        const qreal length = random.next();
+        const qreal place = random.next();
+        const QPointF point = centre + across * offset;
+        qreal enter = 0;
+        qreal leave = 0;
+        if (!clipLine(settings.area, point, along, &enter, &leave)) {
+            continue;
+        }
+        const qreal available = leave - enter;
+        const qreal drawn = available * qBound(0.0, settings.length, 1.0) * (1 - settings.lengthDisarray * length);
+        if (drawn <= 0) {
+            continue;
+        }
+        switch (settings.anchor) {
+        case Anchor::Start:
+            addWedge(path, point + along * (enter - width), point + along * (enter + drawn), width);
+            break;
+        case Anchor::End:
+            addWedge(path, point + along * (leave + width), point + along * (leave - drawn), width);
+            break;
+        case Anchor::Middle: {
+            const qreal from = enter + (available - drawn) * place;
+            addSpindle(path, point + along * from, point + along * (from + drawn), width);
+            break;
+        }
+        }
+    }
+    return path;
+}
+
+QString kindName(Kind kind)
+{
+    return kind == Kind::Focus ? QStringLiteral("focus") : QStringLiteral("speed");
+}
+
+QString anchorName(Anchor anchor)
+{
+    switch (anchor) {
+    case Anchor::Start:
+        return QStringLiteral("start");
+    case Anchor::Middle:
+        return QStringLiteral("middle");
+    case Anchor::End:
+        return QStringLiteral("end");
+    }
+    return QString();
+}
+
+Anchor anchorFromName(const QString &name)
+{
+    if (name == QLatin1String("start")) {
+        return Anchor::Start;
+    }
+    if (name == QLatin1String("end")) {
+        return Anchor::End;
+    }
+    return Anchor::Middle;
+}
+
+KoPathShape *createShape(const Settings &settings)
+{
+    QPainterPath lines = generate(settings);
+    KoPathShape *shape = KoPathShape::createShapeFromPainterPath(lines);
+    shape->setFillRule(Qt::WindingFill);
+    shape->setBackground(QSharedPointer<KoShapeBackground>(new KoColorBackground(settings.color)));
+    shape->setStroke(KoShapeStrokeModelSP());
+    shape->setName(settings.kind == Kind::Focus ? i18nc("Comic effect", "Focus Lines")
+                                                : i18nc("Comic effect", "Speed Lines"));
+    // The lines are redrawn from the layer's settings, so they are edited
+    // with the effect line tools rather than moved with the Object tool.
+    shape->setSelectable(false);
+    return shape;
+}
+
+/// Redraws the effect lines layer @p layer from @p text.
+void apply(KisNodeSP layer, const QString &text)
+{
+    layer->setNodeProperty(KomaComicNodeRoles::effectLinesPropertyName(), text);
+    KoPathShape *shape = linesShape(layer);
+    if (!shape) {
+        return;
+    }
+    const Settings settings = Settings::fromString(text);
+    QPainterPath lines = generate(settings);
+    if (lines.isEmpty()) {
+        // An empty path cannot hold a shape's place; keep a point.
+        lines.moveTo(settings.area.center());
+        lines.closeSubpath();
+    }
+    KomaPathOutline::setOutline(shape, lines);
+    shape->setFillRule(Qt::WindingFill);
+    shape->setBackground(QSharedPointer<KoShapeBackground>(new KoColorBackground(settings.color)));
+    shape->update();
+}
+
+class ChangeCommand : public KUndo2Command
+{
+public:
+    ChangeCommand(KisNodeSP layer, const QString &before, const QString &after, const KUndo2MagicString &text)
+        : KUndo2Command(text)
+        , m_layer(layer)
+        , m_before(before)
+        , m_after(after)
+    {
+    }
+
+    void redo() override
+    {
+        apply(m_layer, m_after);
+    }
+
+    void undo() override
+    {
+        apply(m_layer, m_before);
+    }
+
+    int id() const override
+    {
+        return 0x4B4F4D45; // "KOME"
+    }
+
+    bool mergeWith(const KUndo2Command *other) override
+    {
+        const ChangeCommand *change = dynamic_cast<const ChangeCommand*>(other);
+        if (!change || change->m_layer != m_layer) {
+            return false;
+        }
+        m_after = change->m_after;
+        return true;
+    }
+
+private:
+    KisNodeSP m_layer;
+    QString m_before;
+    QString m_after;
+};
+}
+
+QString Settings::toString() const
+{
+    QJsonObject o;
+    o["kind"] = kindName(kind);
+    o["area"] = QJsonObject{{"x", area.x()}, {"y", area.y()}, {"w", area.width()}, {"h", area.height()}};
+    if (kind == Kind::Focus) {
+        o["centre"] = QJsonObject{{"x", centre.x()}, {"y", centre.y()}};
+        o["radii"] = QJsonObject{{"x", radii.width()}, {"y", radii.height()}};
+    } else {
+        o["angle"] = angle;
+        o["anchor"] = anchorName(anchor);
+    }
+    o["lineWidth"] = lineWidth;
+    o["widthDisarray"] = widthDisarray;
+    o["gap"] = gap;
+    o["gapDisarray"] = gapDisarray;
+    o["length"] = length;
+    o["lengthDisarray"] = lengthDisarray;
+    if (grouping) {
+        o["groupSize"] = groupSize;
+        o["groupGap"] = groupGap;
+    }
+    o["color"] = color.name(QColor::HexArgb);
+    o["seed"] = qint64(seed);
+    return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+}
+
+Settings Settings::fromString(const QString &text, bool *ok)
+{
+    Settings s;
+    const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8());
+    const bool valid = document.isObject();
+    if (ok) {
+        *ok = valid;
+    }
+    if (!valid) {
+        return s;
+    }
+    const QJsonObject o = document.object();
+    s.kind = o["kind"].toString() == QLatin1String("speed") ? Kind::Speed : Kind::Focus;
+    const QJsonObject area = o["area"].toObject();
+    s.area = QRectF(area["x"].toDouble(), area["y"].toDouble(), area["w"].toDouble(), area["h"].toDouble());
+    const QJsonObject centre = o["centre"].toObject();
+    s.centre = QPointF(centre["x"].toDouble(), centre["y"].toDouble());
+    const QJsonObject radii = o["radii"].toObject();
+    s.radii = QSizeF(radii["x"].toDouble(), radii["y"].toDouble());
+    s.angle = o["angle"].toDouble();
+    s.anchor = anchorFromName(o["anchor"].toString());
+    s.lineWidth = qMax(0.0, o["lineWidth"].toDouble(s.lineWidth));
+    s.widthDisarray = qBound(0.0, o["widthDisarray"].toDouble(s.widthDisarray), 1.0);
+    // A gap of nothing would never finish drawing.
+    const qreal smallestGap = s.kind == Kind::Focus ? 0.05 : 0.01;
+    s.gap = qMax(smallestGap, o["gap"].toDouble(s.gap));
+    s.gapDisarray = qBound(0.0, o["gapDisarray"].toDouble(s.gapDisarray), 1.0);
+    s.length = qBound(0.0, o["length"].toDouble(s.length), 1.0);
+    s.lengthDisarray = qBound(0.0, o["lengthDisarray"].toDouble(s.lengthDisarray), 1.0);
+    s.grouping = o.contains("groupSize");
+    s.groupSize = qMax(1, o["groupSize"].toInt(s.groupSize));
+    s.groupGap = qMax(0, o["groupGap"].toInt(s.groupGap));
+    const QColor color(o["color"].toString());
+    if (color.isValid()) {
+        s.color = color;
+    }
+    s.seed = quint32(o["seed"].toInteger(s.seed));
+    return s;
+}
+
+Settings Settings::fromConfig(Kind kind, qreal resolution)
+{
+    const qreal pixel = resolution > 0 ? 1.0 / resolution : 1.0;
+    const bool focus = kind == Kind::Focus;
+    const KConfigGroup group = KSharedConfig::openConfig()->group(configGroup);
+    const QString prefix = focus ? QStringLiteral("Focus") : QStringLiteral("Speed");
+    auto entry = [&](const char *key, auto fallback) {
+        return group.readEntry(QString(prefix + QLatin1String(key)), fallback);
+    };
+
+    Settings s;
+    s.kind = kind;
+    s.lineWidth = qMax(0.1, entry("LineWidth", focus ? 14.0 : 10.0)) * pixel;
+    s.widthDisarray = qBound(0.0, entry("WidthDisarray", 0.5), 1.0);
+    s.gap = focus ? qBound(0.1, entry("Gap", 1.5), 90.0) : qMax(1.0, entry("Gap", 20.0)) * pixel;
+    s.gapDisarray = qBound(0.0, entry("GapDisarray", 0.6), 1.0);
+    s.length = qBound(0.05, entry("Length", focus ? 1.0 : 0.75), 1.0);
+    s.lengthDisarray = qBound(0.0, entry("LengthDisarray", 0.5), 1.0);
+    s.anchor = anchorFromName(entry("Anchor", QStringLiteral("middle")));
+    s.angle = entry("Angle", 0.0);
+    s.grouping = entry("Grouping", false);
+    s.groupSize = qMax(1, entry("GroupSize", 10));
+    s.groupGap = qMax(0, entry("GroupGap", 4));
+    s.color = entry("Color", QColor(Qt::black));
+    return s;
+}
+
+void Settings::saveToConfig(qreal resolution) const
+{
+    const qreal pixel = resolution > 0 ? 1.0 / resolution : 1.0;
+    const bool focus = kind == Kind::Focus;
+    KConfigGroup group = KSharedConfig::openConfig()->group(configGroup);
+    const QString prefix = focus ? QStringLiteral("Focus") : QStringLiteral("Speed");
+    auto write = [&](const char *key, auto value) {
+        group.writeEntry(QString(prefix + QLatin1String(key)), value);
+    };
+    write("LineWidth", lineWidth / pixel);
+    write("WidthDisarray", widthDisarray);
+    write("Gap", focus ? gap : gap / pixel);
+    write("GapDisarray", gapDisarray);
+    write("Length", length);
+    write("LengthDisarray", lengthDisarray);
+    write("Grouping", grouping);
+    write("GroupSize", groupSize);
+    write("GroupGap", groupGap);
+    write("Color", color);
+    if (!focus) {
+        write("Anchor", anchorName(anchor));
+        write("Angle", angle);
+    }
+}
+
+bool Settings::operator==(const Settings &other) const
+{
+    return toString() == other.toString();
+}
+
+QPainterPath generate(const Settings &settings)
+{
+    if (settings.area.isEmpty() || settings.gap <= 0 || settings.lineWidth <= 0) {
+        return QPainterPath();
+    }
+    QPainterPath path = settings.kind == Kind::Focus ? focusLines(settings) : speedLines(settings);
+    path.setFillRule(Qt::WindingFill);
+    return path;
+}
+
+QRectF defaultArea(KisImageSP image, KisNodeSP current)
+{
+    using namespace KomaComicNodeRoles;
+    for (KisNodeSP node = current; node; node = node->parent()) {
+        if (role(node.data()) == Role::Frame) {
+            QRectF panels;
+            for (const QPainterPath &panel : KomaFrameFolder::panelOutlines(node)) {
+                panels |= panel.boundingRect();
+            }
+            if (!panels.isEmpty()) {
+                return panels;
+            }
+            break;
+        }
+    }
+    if (!image || image->xRes() <= 0 || image->yRes() <= 0) {
+        return QRectF();
+    }
+    return QRectF(0, 0, image->width() / image->xRes(), image->height() / image->yRes());
+}
+
+bool isEffectLinesLayer(KisNodeSP node)
+{
+    return node && KomaComicNodeRoles::role(node.data()) == KomaComicNodeRoles::Role::EffectLines
+        && dynamic_cast<KisShapeLayer*>(node.data());
+}
+
+Settings settings(KisNodeSP node, bool *ok)
+{
+    if (!isEffectLinesLayer(node)) {
+        if (ok) {
+            *ok = false;
+        }
+        return Settings();
+    }
+    return Settings::fromString(node->nodeProperties().stringProperty(KomaComicNodeRoles::effectLinesPropertyName()), ok);
+}
+
+KoPathShape *linesShape(KisNodeSP node)
+{
+    KisShapeLayer *layer = isEffectLinesLayer(node) ? dynamic_cast<KisShapeLayer*>(node.data()) : nullptr;
+    if (!layer) {
+        return nullptr;
+    }
+    for (KoShape *shape : layer->shapes()) {
+        if (KoPathShape *path = dynamic_cast<KoPathShape*>(shape)) {
+            return path;
+        }
+    }
+    return nullptr;
+}
+
+KUndo2Command *addLayerCommand(KisImageSP image, KoShapeControllerBase *shapeController,
+                               KisNodeSP current, const Settings &settings, KisNodeSP *createdLayer)
+{
+    using namespace KomaComicNodeRoles;
+    if (!image || generate(settings).isEmpty()) {
+        return nullptr;
+    }
+
+    KisNodeSP node = current;
+    while (node && node->inherits("KisMask")) {
+        node = node->parent();
+    }
+    if (KisNodeSP frame = owningFrame(node)) {
+        node = frame;
+    }
+    KisNodeSP parent;
+    KisNodeSP above;
+    if (!node || node == image->root()) {
+        parent = image->root();
+        above = image->root()->lastChild();
+    } else if (role(node.data()) == Role::Frame) {
+        // Inside the folder, so the panel clips it, but under the border.
+        parent = node;
+        KisNodeSP border = frameBorderLayer(node);
+        above = border ? border->prevSibling() : node->lastChild();
+    } else {
+        parent = node->parent() ? node->parent() : image->root();
+        above = node;
+    }
+
+    const QString baseName = settings.kind == Kind::Focus ? i18nc("Comic effect layer", "Focus Lines")
+                                                          : i18nc("Comic effect layer", "Speed Lines");
+    KisShapeLayerSP layer = new KisShapeLayer(shapeController, image, image->nextLayerName(baseName), OPACITY_OPAQUE_U8);
+    setRole(layer.data(), Role::EffectLines);
+    layer->setNodeProperty(effectLinesPropertyName(), settings.toString());
+
+    KisCommandUtils::CompositeCommand *command = new KisCommandUtils::CompositeCommand();
+    command->setText(settings.kind == Kind::Focus ? kundo2_i18n("Add Focus Lines") : kundo2_i18n("Add Speed Lines"));
+    command->addCommand(new KisImageLayerAddCommand(image, layer, parent, above));
+    command->addCommand(new KoAddShapeCommand(createShape(settings), layer.data()));
+    if (createdLayer) {
+        *createdLayer = layer;
+    }
+    return command;
+}
+
+KUndo2Command *changeCommand(KisNodeSP layer, const Settings &settings, const KUndo2MagicString &text)
+{
+    bool ok = false;
+    const Settings before = KomaEffectLines::settings(layer, &ok);
+    if (!ok || before == settings || !linesShape(layer)) {
+        return nullptr;
+    }
+    return new ChangeCommand(layer, before.toString(), settings.toString(), text);
+}
+
+}
