@@ -302,6 +302,8 @@ KUndo2Command *divideFramesCommand(KisImageSP image, KoShapeControllerBase *shap
     const QPainterPath dragArea = thin.createStroke(drag);
 
     QScopedPointer<KisCommandUtils::CompositeCommand> command(new KisCommandUtils::CompositeCommand());
+    // Names of the folders this division makes, which are not in the image yet.
+    QStringList newNames;
     command->setText(kundo2_i18n("Divide Frame"));
     bool divided = false;
 
@@ -337,7 +339,9 @@ KUndo2Command *divideFramesCommand(KisImageSP image, KoShapeControllerBase *shap
                 continue;
             }
 
-            const QString name = image->nextLayerName(i18nc("Comic frame border folder", "Frame"));
+            const QString name = KomaComicNodeRoles::nextLayerName(
+                image->root(), i18nc("Comic frame border folder", "Frame"), newNames);
+            newNames.append(name);
             if (mode == DivideMode::DuplicateFolder) {
                 KisNodeSP copy = frame->clone();
                 copy->setName(name);

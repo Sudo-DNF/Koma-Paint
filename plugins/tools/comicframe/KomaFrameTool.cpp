@@ -29,6 +29,7 @@
 #include <KoIcon.h>
 #include <KoPointerEvent.h>
 #include <KoViewConverter.h>
+#include <KomaComicNodeRoles.h>
 #include <KomaPaintTokens.h>
 #include <kis_algebra_2d.h>
 #include <kis_canvas2.h>
@@ -303,7 +304,7 @@ void KomaFrameTool::addFrame(const QPainterPath &panel)
     }
     canvas()->addCommand(KomaFrameFolder::createFrameFolderCommand(
         img, kisCanvas->imageView()->document()->shapeController(), root, above, {panel},
-        KomaFrameFolder::Style::fromConfig(), img->nextLayerName(i18nc("Comic frame border folder", "Frame"))));
+        KomaFrameFolder::Style::fromConfig(), KomaComicNodeRoles::nextLayerName(img->root(), i18nc("Comic frame border folder", "Frame"))));
 }
 
 QPainterPath KomaFrameTool::previewPath() const

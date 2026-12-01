@@ -7,6 +7,7 @@
 #define KOMACOMICNODEROLES_H
 
 #include <QString>
+#include <QStringList>
 
 #include "kis_types.h"
 #include "kritaimage_export.h"
@@ -54,9 +55,11 @@ KRITAIMAGE_EXPORT void setRole(KisBaseNode *node, Role role);
 
 /**
  * A name for a new comic layer: @p baseName followed by the lowest number
- * no layer under @p root uses yet, such as "Balloon 2".
+ * no layer under @p root uses yet, such as "Balloon 2". Names in @p taken
+ * are skipped too, for layers made together before they are added.
  */
-KRITAIMAGE_EXPORT QString nextLayerName(KisNodeSP root, const QString &baseName);
+KRITAIMAGE_EXPORT QString nextLayerName(KisNodeSP root, const QString &baseName,
+                                        const QStringList &taken = QStringList());
 
 /// The frame border layer of the frame folder @p frame, if it has one.
 KRITAIMAGE_EXPORT KisNodeSP frameBorderLayer(KisNodeSP frame);

@@ -59,6 +59,7 @@
 
 #include "kis_config.h"
 #include "comic/KomaFrameFolder.h"
+#include <KomaComicNodeRoles.h>
 #include "comic/KomaNewFrameFolderDialog.h"
 #include <kis_undo_adapter.h>
 #include "kis_cursor.h"
@@ -761,7 +762,7 @@ KisNodeSP KisLayerManager::addFrameFolder(KisNodeSP activeNode)
     KisNodeSP folder;
     image->undoAdapter()->addCommand(KomaFrameFolder::createFrameFolderCommand(
         image, m_view->document()->shapeController(), parent, above, {panel}, dialog.style(),
-        image->nextLayerName(i18nc("Comic frame border folder", "Frame")), &folder));
+        KomaComicNodeRoles::nextLayerName(image->root(), i18nc("Comic frame border folder", "Frame")), &folder));
     return folder;
 }
 

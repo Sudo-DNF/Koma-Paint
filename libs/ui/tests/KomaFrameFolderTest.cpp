@@ -293,4 +293,29 @@ void KomaFrameFolderTest::testDivideMakesEmptyFolder()
     QCOMPARE(comic.pixel(150, 120).alpha(), 0);
 }
 
+void KomaFrameFolderTest::testDivideNamesEachNewFolder()
+{
+    ComicDocument comic;
+    QPainterPath left;
+    left.addRect(QRectF(20, 20, 120, 200));
+    QPainterPath right;
+    right.addRect(QRectF(160, 20, 120, 200));
+    comic.image->undoAdapter()->addCommand(KomaFrameFolder::createFrameFolderCommand(
+        comic.image, comic.doc->shapeController(), comic.image->root(), comic.image->root()->lastChild(),
+        {left, right}, KomaFrameFolder::Style(), "Frame 1"));
+    comic.settle();
+
+    // One cut across both panels gives each a new folder, with its own name.
+    comic.image->undoAdapter()->addCommand(KomaFrameFolder::divideFramesCommand(
+        comic.image, comic.doc->shapeController(), QPointF(0, 120), QPointF(300, 120), 10,
+        KomaFrameFolder::DivideMode::EmptyFolder));
+    comic.settle();
+    QStringList names;
+    for (KisNodeSP frame : KomaFrameFolder::frameFolders(comic.image)) {
+        names.append(frame->name());
+    }
+    names.sort();
+    QCOMPARE(names, QStringList({"Frame 1", "Frame 2", "Frame 3"}));
+}
+
 KISTEST_MAIN(KomaFrameFolderTest)

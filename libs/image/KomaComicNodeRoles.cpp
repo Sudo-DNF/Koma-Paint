@@ -68,9 +68,9 @@ void setRole(KisBaseNode *node, Role role)
     node->setNodeProperty(propertyName(), roleName(role));
 }
 
-QString nextLayerName(KisNodeSP root, const QString &baseName)
+QString nextLayerName(KisNodeSP root, const QString &baseName, const QStringList &taken)
 {
-    QSet<QString> names;
+    QSet<QString> names(taken.begin(), taken.end());
     KisLayerUtils::recursiveApplyNodes(root, [&names](KisNodeSP node) {
         names.insert(node->name());
     });

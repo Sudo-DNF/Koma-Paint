@@ -19,6 +19,7 @@ private Q_SLOTS:
     void testDivideKeepsFolder();
     void testDivideDuplicatesFolder();
     void testDivideMakesEmptyFolder();
+    void testDivideNamesEachNewFolder();
 };
 
 #endif
