@@ -18,6 +18,8 @@ public:
 
     KisResourceStorage::ResourceItem resourceItem(const QString &url) override;
     KoResourceSP resource(const QString &url) override;
+    /// A font family's checksum is that of its name, so no preview is made for it.
+    QString resourceMd5(const QString &url) override;
 
     bool supportsVersioning() const override;
     QSharedPointer<KisResourceStorage::ResourceIterator> resources(const QString &resourceType) override;

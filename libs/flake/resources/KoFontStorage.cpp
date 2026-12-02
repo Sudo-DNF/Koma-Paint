@@ -126,6 +126,19 @@ KoResourceSP KoFontStorage::resource(const QString &url)
     return fam;
 }
 
+QString KoFontStorage::resourceMd5(const QString &url)
+{
+    QString familyName = url;
+    const QString prefix(ResourceType::FontFamilies + "/");
+    if (familyName.startsWith(prefix)) {
+        familyName.remove(0, prefix.size());
+    }
+    // The same checksum KoFontFamily gives itself, without building it
+    // and its previews, which takes a good part of a first start.
+    std::optional<KoFontFamilyWWSRepresentation> rep = KoFontRegistry::instance()->representationByFamilyName(familyName);
+    return rep ? KoMD5Generator::generateHash(rep->fontFamilyName.toUtf8()) : QString();
+}
+
 bool KoFontStorage::supportsVersioning() const
 {
     // Even though it doesn't make sense, this needs to support versioning, otherwise the thumbnail is never updated...
