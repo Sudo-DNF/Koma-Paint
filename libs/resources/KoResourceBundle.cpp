@@ -6,6 +6,8 @@
 
 #include "KoResourceBundle.h"
 
+#include <QFileInfo>
+
 #include <QBuffer>
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -484,13 +486,61 @@ bool KoResourceBundle::exportResource(const QString &resourceType, const QString
     return true;
 }
 
+/**
+ * A read store on the bundle for one use: the bundle's kept-open store
+ * when it is free and the bundle file has not changed, or a new one.
+ */
+class KoResourceBundle::ReadStoreLease
+{
+public:
+    explicit ReadStoreLease(KoResourceBundle *bundle)
+        : m_bundle(bundle)
+        , m_locked(bundle->m_readStoreMutex.tryLock())
+    {
+        if (m_locked) {
+            const QDateTime modified = QFileInfo(bundle->m_filename).lastModified();
+            if (!bundle->m_readStore || bundle->m_readStore->bad()
+                || bundle->m_readStoreFile != bundle->m_filename || bundle->m_readStoreModified != modified) {
+                bundle->m_readStore.reset(KoStore::createStore(bundle->m_filename, KoStore::Read,
+                                                               "application/x-krita-resourcebundle", KoStore::Zip));
+                bundle->m_readStoreFile = bundle->m_filename;
+                bundle->m_readStoreModified = modified;
+            }
+            m_store = bundle->m_readStore.data();
+        } else {
+            m_own.reset(KoStore::createStore(bundle->m_filename, KoStore::Read,
+                                             "application/x-krita-resourcebundle", KoStore::Zip));
+            m_store = m_own.data();
+        }
+    }
+
+    ~ReadStoreLease()
+    {
+        if (m_store && m_store->isOpen()) {
+            m_store->close();
+        }
+        if (m_locked) {
+            m_bundle->m_readStoreMutex.unlock();
+        }
+    }
+
+    KoStore *store() const { return m_store; }
+
+private:
+    KoResourceBundle *m_bundle;
+    bool m_locked;
+    QScopedPointer<KoStore> m_own;
+    KoStore *m_store {nullptr};
+};
+
 bool KoResourceBundle::loadResource(KoResourceSP resource)
 {
     if (m_filename.isEmpty()) return false;
 
     const QString resourceType = resource->resourceType().first;
 
-    QScopedPointer<KoStore> resourceStore(KoStore::createStore(m_filename, KoStore::Read, "application/x-krita-resourcebundle", KoStore::Zip));
+    ReadStoreLease lease(this);
+    KoStore *resourceStore = lease.store();
 
     if (!resourceStore || resourceStore->bad()) {
         qWarning() << "Could not open store on bundle" << m_filename;
@@ -535,7 +585,8 @@ QString KoResourceBundle::resourceMd5(const QString &url)
 
     if (m_filename.isEmpty()) return result;
 
-    QScopedPointer<KoStore> resourceStore(KoStore::createStore(m_filename, KoStore::Read, "application/x-krita-resourcebundle", KoStore::Zip));
+    ReadStoreLease lease(this);
+    KoStore *resourceStore = lease.store();
 
     if (!resourceStore || resourceStore->bad()) {
         qWarning() << "Could not open store on bundle" << m_filename;

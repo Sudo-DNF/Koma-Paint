@@ -7,6 +7,9 @@
 #ifndef KORESOURCEBUNDLE_H
 #define KORESOURCEBUNDLE_H
 
+#include <QDateTime>
+#include <QMutex>
+#include <QScopedPointer>
 #include <QSet>
 #include <QList>
 #include <QSharedPointer>
@@ -114,6 +117,9 @@ private:
     void writeUserDefinedMeta(const QString &metaTag, KoXmlWriter *writer);
     bool readMetaData(KoStore *resourceStore);
 
+    class ReadStoreLease;
+    friend class ReadStoreLease;
+
 private:
     QImage m_thumbnail;
     KoResourceBundleManifest m_manifest;
@@ -127,6 +133,17 @@ private:
     QList<QByteArray> m_presetsMd5Installed;
     QString m_filename;
     QString m_bundleVersion;
+
+    /**
+     * A read store kept open between resource loads: opening the bundle
+     * reads its whole index, and a first start loads every resource of
+     * every bundle. Used by one caller at a time; a caller finding it busy
+     * (a resource loading another one from the bundle) opens its own.
+     */
+    QMutex m_readStoreMutex;
+    QScopedPointer<KoStore> m_readStore;
+    QString m_readStoreFile;
+    QDateTime m_readStoreModified;
 
 };
 
