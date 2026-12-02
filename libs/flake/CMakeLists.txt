@@ -291,6 +291,7 @@ target_link_libraries(kritaflake
         Freetype::Freetype
         HarfBuzz::HarfBuzz
     PRIVATE
+        Qt${QT_MAJOR_VERSION}::Concurrent
         Raqm::Raqm
         Fontconfig::Fontconfig
         libunibreak::libunibreak
