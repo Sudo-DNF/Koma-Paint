@@ -10,6 +10,15 @@
 #include <QSqlDatabase>
 
 #include <QBuffer>
+
+namespace {
+/**
+ * Thumbnails are stored as PNG. A first start stores one for every
+ * resource, and PNG's default compression made that a large part of it;
+ * this quality picks zlib's fastest level, for slightly larger thumbnails.
+ */
+constexpr int thumbnailPngQuality = 80;
+}
 #include <QVersionNumber>
 #include <QStandardPaths>
 #include <QDir>
@@ -897,7 +906,7 @@ bool KisResourceCacheDb::makeResourceTheCurrentVersion(int resourceId, KoResourc
 
     QBuffer buf;
     buf.open(QBuffer::WriteOnly);
-    resource->thumbnail().save(&buf, "PNG");
+    resource->thumbnail().save(&buf, "PNG", thumbnailPngQuality);
     buf.close();
     q.bindValue(":thumbnail", buf.data());
     q.bindValue(":id", resourceId);
@@ -1176,7 +1185,7 @@ bool KisResourceCacheDb::addResource(KisResourceStorageSP storage, QDateTime tim
 
     QBuffer buf;
     buf.open(QBuffer::WriteOnly);
-    resource->image().save(&buf, "PNG");
+    resource->image().save(&buf, "PNG", thumbnailPngQuality);
     buf.close();
     q.bindValue(":thumbnail", buf.data());
 
@@ -1667,7 +1676,7 @@ bool KisResourceCacheDb::addStorage(KisResourceStorageSP storage, bool preinstal
 
         QBuffer buf;
         buf.open(QBuffer::WriteOnly);
-        storage->thumbnail().save(&buf, "PNG");
+        storage->thumbnail().save(&buf, "PNG", thumbnailPngQuality);
         buf.close();
         q.bindValue(":thumbnail", buf.data());
 
